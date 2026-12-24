@@ -203,3 +203,11 @@ test('token use is reported the same way for both providers', async () => {
   ]).ask(question));
   assert.deepEqual(seen, [{ input: 960, cached: 900, output: 40 }, { input: 960, cached: 900, output: 40 }]);
 });
+
+test('chatgpt: faster answers are only bought when switched on', async () => {
+  for (const [fast, tier] of [[false, undefined], [true, 'priority']]) {
+    const client = fakeClient();
+    await collect(createAnswerer({ provider: 'chatgpt', apiKey: 'test', model: 'm', projectText: PROJECT, client, fast }).ask(question));
+    assert.equal(client.requests[0].params.service_tier, tier);
+  }
+});

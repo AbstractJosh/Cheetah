@@ -5,6 +5,11 @@ const { createChatGPT } = require('./chatgpt');
 
 // The app and the eval scripts share one sign-in, so both must use the same folder.
 app.setPath('userData', path.join(app.getPath('appData'), 'Cheetah'));
+// Two copies renewing one sign-in at once would end it.
+if (!app.requestSingleInstanceLock()) {
+  console.error('Cheetah is already running');
+  app.exit(1);
+}
 
 function openAccount() {
   const config = createConfig({ file: path.join(app.getPath('userData'), 'config.json'), safeStorage });
@@ -12,14 +17,11 @@ function openAccount() {
   return {
     config,
     // Created on first use: Windows' encryption is only available once the app is ready.
-    get chatgpt() {
-      chatgpt ??= createChatGPT({
-        load: () => JSON.parse(config.getSecret('chatgpt') ?? 'null'),
-        save: (record) => config.setSecret('chatgpt', JSON.stringify(record)),
-        openExternal: (url) => shell.openExternal(url),
-      });
-      return chatgpt;
-    },
+    chatgpt: () => (chatgpt ??= createChatGPT({
+      load: () => JSON.parse(config.getSecret('chatgpt') ?? 'null'),
+      save: (record) => config.setSecret('chatgpt', JSON.stringify(record)),
+      openExternal: (url) => shell.openExternal(url),
+    })),
   };
 }
 

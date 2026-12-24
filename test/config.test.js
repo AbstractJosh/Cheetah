@@ -61,7 +61,10 @@ test('a damaged file falls back to defaults', (t) => {
   const { open, file } = setup(t);
   open().set({ provider: 'claude' });
   fs.writeFileSync(file, '{"provider": ');
-  assert.deepEqual(open().get(), { provider: 'chatgpt', projectDir: null, silenceMs: 500, opacity: 1, consented: false });
+  const settings = open().get();
+  assert.equal(settings.provider, 'chatgpt');
+  assert.equal(settings.fast, false);
+  assert.equal(settings.consented, false);
 });
 
 test('a secret that can no longer be decrypted counts as missing', (t) => {

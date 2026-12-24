@@ -104,7 +104,9 @@ async function measure({ provider, clips, recognize, ...options }) {
 
 async function main() {
   await app.whenReady();
-  const { config, chatgpt } = openAccount();
+  const account = openAccount();
+  const { config } = account;
+  const chatgpt = account.chatgpt();
   if (!chatgpt.signedIn()) {
     console.log('Your browser is opening. Approve Cheetah there to continue...');
     await chatgpt.signIn();

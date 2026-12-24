@@ -73,6 +73,8 @@ function createPauseDetector({
       }
     },
 
+    setSilence(ms) { silenceMs = ms; },
+
     // Ends the speech without waiting for the full pause, unless someone started talking again.
     finish() {
       if (speaking && quietMs >= lullMs) end();

@@ -1,7 +1,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DEFAULTS = { provider: 'chatgpt', projectDir: null, silenceMs: 500, opacity: 1, consented: false };
+const DEFAULTS = {
+  provider: 'chatgpt', fast: false, projectDir: null, silenceMs: 500, opacity: 1, bounds: null, consented: false, planNoticeSeen: false,
+};
 
 function createConfig({ file, safeStorage }) {
   let settings = { ...DEFAULTS };

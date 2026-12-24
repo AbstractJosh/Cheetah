@@ -79,7 +79,9 @@ async function check(name, options, project) {
 
 async function main() {
   await app.whenReady();
-  const { config, chatgpt } = openAccount();
+  const account = openAccount();
+  const { config } = account;
+  const chatgpt = account.chatgpt();
   const project = await ownProject();
   const claudeKey = config.getSecret('claudeKey');
   if (!chatgpt.signedIn() && !claudeKey) await chatgpt.signIn();

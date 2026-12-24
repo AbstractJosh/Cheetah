@@ -84,10 +84,11 @@ function claude({
 
 // Uses the person's own ChatGPT plan. `apiKey` is a function that returns a current access token.
 function chatgpt({
-  apiKey, model, baseURL = 'https://api.openai.com/v1', fetch, system, now = Date.now, onUsage = () => {},
+  apiKey, model, fast = false, baseURL = 'https://api.openai.com/v1', fetch, system, now = Date.now, onUsage = () => {},
   client = new OpenAI({ apiKey, baseURL, fetch, organization: null, project: null, ...CLIENT_OPTIONS }),
 }) {
-  const base = { model, reasoning: { effort: 'none' }, store: false, stream: true };
+  // Priority is quicker but uses about 2.5 times as much of the plan.
+  const base = { model, reasoning: { effort: 'none' }, store: false, stream: true, ...(fast && { service_tier: 'priority' }) };
   // Plan sign-in rejects every prompt-cache setting (HTTP 400, checked 2026-12-25).
   const project = { role: 'developer', content: system };
   let limitedUntil = 0;

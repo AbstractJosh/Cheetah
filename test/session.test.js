@@ -78,3 +78,15 @@ test('an unfinished sentence still waits for the full pause', async () => {
   await settle();
   assert.deepEqual(asks.map((ask) => ask.utterance), ['Why did you pick SQLite over Postgres?']);
 });
+
+test('the wait after speech can be changed during a call', async () => {
+  const { session, hear, asks } = setup(['We should talk about the budget.']);
+  session.setSilence(1000);
+  hear(true, 600);
+  hear(false, 700);
+  await settle();
+  assert.equal(asks.length, 0);
+  hear(false, 400);
+  await settle();
+  assert.equal(asks.length, 1);
+});

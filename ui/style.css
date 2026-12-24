@@ -1,0 +1,109 @@
+:root {
+  color-scheme: dark;
+  --page: #141415;
+  --card: #19191b;
+  --raised: #232325;
+  --line: rgb(237 237 237 / 8%);
+  --text: #ededed;
+  --secondary: #a1a1a6;
+  --muted: #8a8a90;
+  --accent: #dfa94f; /* cheetah coat */
+  --on-accent: #1a1409;
+  --bad: #f0868a;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --mono: "Cascadia Mono", Consolas, monospace;
+  font: 14px/20px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #3d3d41 transparent; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--text); }
+h1, h2, p, ul, dl, dd { margin: 0; padding: 0; font-weight: 400; }
+ul { list-style: none; }
+
+button, .link { font: inherit; color: var(--text); cursor: default; }
+button {
+  height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised);
+  transition: background-color 150ms var(--ease), color 150ms var(--ease), transform 150ms var(--ease);
+}
+button:hover { background: #2c2c2f; }
+button:active { transform: scale(0.98); }
+button:disabled { color: var(--muted); background: var(--card); transform: none; }
+button.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 500; }
+button.primary:hover { background: #e9b863; }
+button.primary:disabled { background: var(--raised); color: var(--muted); }
+button.link { height: auto; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--secondary); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgb(237 237 237 / 24%); }
+button.link:hover { color: var(--text); }
+button.icon { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-color: transparent; border-radius: 6px; background: none; color: var(--secondary); }
+button.icon:hover { background: var(--raised); color: var(--text); }
+button.icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+kbd { font: 12px/16px var(--mono); color: var(--secondary); padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); }
+
+/* Three spots from the coat. In the overlay they fill with the loudness of the call. */
+.spots { width: 20px; height: 16px; flex: none; fill: var(--accent); }
+.spots path { transition: opacity 150ms var(--ease); }
+.spots[data-level] path { opacity: 0.2; }
+.spots[data-level="1"] path:nth-child(-n + 1),
+.spots[data-level="2"] path:nth-child(-n + 2),
+.spots[data-level="3"] path { opacity: 1; }
+
+/* ---- Setup ---- */
+.setup { min-height: 100vh; display: flex; flex-direction: column; }
+.setup main { flex: 1; padding: 32px 32px 40px; }
+.setup .brand { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 500; }
+.setup h1 { margin: 24px 0 32px; font: 400 28px/34px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; max-width: 16em; }
+.setup section { padding: 24px 0; border-top: 1px solid var(--line); }
+.setup h2 { margin-bottom: 12px; font-size: 15px; font-weight: 500; }
+.setup .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; }
+.setup .row > :first-child { min-width: 0; }
+.setup .row + .row, .setup details { margin-top: 12px; }
+.setup .note { color: var(--secondary); font-size: 13px; }
+.setup .note + .row, .setup .row + .note, .setup details + .note { margin-top: 12px; }
+.setup .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setup .note.spaced { margin-top: 16px; }
+.setup .row + .note { margin-top: 12px; }
+.setup #signed-out .note { margin-top: 8px; }
+.setup fieldset { margin: 16px 0 0; padding: 0; border: 0; }
+.setup legend { margin-bottom: 8px; padding: 0; }
+.setup .links { display: flex; gap: 16px; flex: none; }
+.setup .notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; padding: 12px 12px 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.setup summary { color: var(--secondary); border-radius: 4px; }
+.setup details > :not(summary) { margin-top: 12px; }
+.setup input[type="password"] { flex: 1; min-width: 0; height: 36px; padding: 0 12px; font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 8px; }
+.setup input[type="checkbox"], .setup input[type="radio"] { width: 16px; height: 16px; margin: 2px 0; flex: none; accent-color: var(--accent); }
+.setup input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
+.setup label.check { display: flex; gap: 12px; }
+.setup label.check + label.check { margin-top: 8px; }
+.setup .slider { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; }
+.setup .slider + .slider { margin-top: 16px; }
+.setup .slider input { grid-column: 1 / -1; }
+.setup output { color: var(--secondary); font-variant-numeric: tabular-nums; }
+.setup .omitted { max-height: 160px; overflow-y: auto; font-size: 13px; }
+.setup .omitted li { display: flex; justify-content: space-between; gap: 16px; padding: 2px 0; }
+.setup .omitted span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setup .omitted span:last-child { flex: none; color: var(--muted); }
+.setup footer { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 32px; border-top: 1px solid var(--line); background: var(--page); }
+.setup footer p { color: var(--secondary); }
+.problem { color: var(--bad); }
+
+/* ---- Overlay ---- */
+.overlay { height: 100vh; display: flex; flex-direction: column; border: 1px solid rgb(237 237 237 / 14%); overflow: hidden; }
+.overlay header { display: flex; align-items: center; gap: 8px; height: 40px; flex: none; padding: 0 8px 0 16px; app-region: drag; }
+.overlay header button { app-region: no-drag; }
+.overlay #status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary); font-size: 13px; }
+.overlay #now { height: 28px; padding: 0 4px 0 12px; border-radius: 6px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.overlay #now.plain { padding-right: 12px; }
+.overlay main { flex: 1; overflow-y: auto; padding: 8px 16px 16px; }
+.overlay #question { color: var(--secondary); font-size: 13px; }
+.overlay #empty { color: var(--secondary); max-width: 26em; }
+.overlay #bullets { display: grid; gap: 8px; margin-top: 4px; overflow-wrap: anywhere; font-size: 15px; line-height: 22px; }
+.overlay #bullets li:first-child { margin-bottom: 4px; font: 500 22px/28px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+.overlay #bullets li:not(:first-child) { padding-left: 16px; position: relative; }
+.overlay #bullets li:not(:first-child)::before { content: ""; position: absolute; left: 2px; top: 9px; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
+.overlay code { font: 0.92em var(--mono); }
+.overlay #references { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; color: var(--muted); font: 12px/16px var(--mono); }
+.overlay .problem { margin-bottom: 8px; font-size: 13px; }
+.overlay footer { display: flex; justify-content: space-between; gap: 16px; flex: none; padding: 4px 16px 8px; color: var(--muted); font-size: 12px; line-height: 16px; }
+
+@media (max-width: 420px) { .overlay #now { padding-right: 12px; } .overlay #shortcut { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -38,6 +38,7 @@ function createSession({ recognize, answerer, silenceMs, ...callbacks }) {
       }
     },
     setAnswerer: engine.setAnswerer,
+    setSilence: detector.setSilence,
     close() {
       transcriber.close();
       engine.stop();
