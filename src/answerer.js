@@ -25,11 +25,13 @@ const MAX_TOKENS = 1024;
 const CLIENT_OPTIONS = { timeout: 20_000, maxRetries: 1 };
 const LIMIT_PAUSE_MS = 5 * 60_000;
 const PLAN_LIMIT = 'subscription_sharing_usage_limit_exceeded';
+const SIGN_IN_REJECTED = 'subscription_sharing_invalid_user';
+const LOST_CONNECTION = /net::ERR_|terminated|fetch failed|ECONNRESET/;
 
 const PLAIN_WORDS = {
   [PLAN_LIMIT]: 'Your ChatGPT plan limit is used up for now',
   subscription_sharing_user_not_eligible: 'Your ChatGPT plan or workspace does not allow this',
-  subscription_sharing_invalid_user: 'ChatGPT no longer accepts this sign-in. Sign in again',
+  [SIGN_IN_REJECTED]: 'ChatGPT no longer accepts this sign-in. Sign in again',
   subscription_sharing_usage_unavailable: 'ChatGPT is busy. Try again in a moment',
   subscription_sharing_user_unavailable: 'ChatGPT is busy. Try again in a moment',
 };
@@ -39,9 +41,14 @@ function explain(error, name) {
   if (error instanceof Anthropic.APIConnectionError || error instanceof OpenAI.APIConnectionError) return new Error(`No connection to ${name}`);
   if (PLAIN_WORDS[error.code]) return Object.assign(new Error(PLAIN_WORDS[error.code]), { code: error.code });
   if (/credit balance is too low/i.test(error.message)) return new Error('Your Claude API account has no credit left');
-  if (error.status === 401) return new Error(name === 'Claude' ? 'Claude rejected the API key' : PLAIN_WORDS.subscription_sharing_invalid_user);
+  if (LOST_CONNECTION.test(error.message)) return new Error(`No connection to ${name}`);
+  if (error.status === 401) {
+    if (name === 'Claude') return new Error('Claude rejected the API key');
+    return Object.assign(new Error(PLAIN_WORDS[SIGN_IN_REJECTED]), { code: SIGN_IN_REJECTED });
+  }
   if (error.status === 429 || error.status >= 500) return new Error(`${name} is busy. Try again in a moment`);
-  return error.cause instanceof Error && !error.status ? error.cause : error;
+  if (error.status || error.code) return new Error(`${name} could not answer (${error.code ?? `HTTP ${error.status}`})`);
+  return error.cause instanceof Error ? error.cause : error;
 }
 
 const plain = (text) => text.replace(/[<>]/g, '');
@@ -52,7 +59,8 @@ function userMessage({ utterance, context, force }) {
 }
 
 function claude({
-  apiKey, baseURL, fetch, system, onUsage = () => {}, client = new Anthropic({ apiKey, baseURL, fetch, ...CLIENT_OPTIONS }),
+  apiKey, baseURL = 'https://api.anthropic.com', fetch, system, onUsage = () => {},
+  client = new Anthropic({ apiKey, authToken: null, baseURL, fetch, ...CLIENT_OPTIONS }),
 }) {
   const base = {
     model: 'claude-haiku-5-5',

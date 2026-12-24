@@ -22,9 +22,8 @@ function createSession({ recognize, answerer, silenceMs, ...callbacks }) {
       if (text.endsWith('?') && lullText === reading) detector.finish();
     },
     onPause: (waitedMs) => {
-      transcriber.commit(waitedMs >= LULL_MS ? lullText : undefined);
+      transcriber.commit(waitedMs >= LULL_MS ? lullText : undefined, engine.pause(waitedMs));
       lullText = undefined;
-      engine.pause(waitedMs);
     },
   });
 
@@ -37,7 +36,6 @@ function createSession({ recognize, answerer, silenceMs, ...callbacks }) {
         callbacks.onError('Some speech could not be recognised');
       }
     },
-    setAnswerer: engine.setAnswerer,
     setSilence: detector.setSilence,
     close() {
       transcriber.close();

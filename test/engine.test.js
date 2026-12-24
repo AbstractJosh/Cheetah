@@ -45,8 +45,7 @@ function setup() {
     async say(text) {
       engine.speechStart();
       time += 1000;
-      engine.pause();
-      engine.final(text);
+      engine.final(text, engine.pause());
       await settle();
     },
     async reply(index, text) {
@@ -216,9 +215,9 @@ test('timings are reported without any words that were said', async () => {
     onTiming: (timing) => timings.push(timing),
   });
   engine.speechStart();
-  engine.pause(500);
+  const segment = engine.pause(500);
   time += 200;
-  engine.final('Why SQLite?');
+  engine.final('Why SQLite?', segment);
   for (let i = 0; i < 5; i++) await settle();
   assert.deepEqual(timings, [{ silence: 500, pauseToFinal: 200, finalToFirstToken: 300, finalToFirstBullet: 350 }]);
 });
@@ -238,20 +237,11 @@ test('an answer already on screen keeps going if the added words turn out to be 
   await say('Why SQLite?');
   await stream(0, 'Q: Why SQLite?\n- one');
   wait(1000);
-  await say('Right.');
+  await say('Right, got that one.');
   assert.equal(asks[0].signal.aborted, false);
   await reply(1, 'SKIP');
   await reply(0, ' user');
   assert.deepEqual(shown.map((event) => event[2]).filter(Boolean), ['Why SQLite?', '- one', ' user']);
-});
-
-test('switching provider affects the next question', async () => {
-  const { engine, asks, say } = setup();
-  const other = [];
-  engine.setAnswerer({ async* ask(request) { other.push(request); yield 'SKIP'; } });
-  await say('Why SQLite?');
-  assert.equal(asks.length, 0);
-  assert.equal(other.length, 1);
 });
 
 test('stopping cancels everything still running', async () => {
@@ -282,4 +272,66 @@ test('tiny remarks are not worth a request, unless they are questions or build u
   await say('Go on.');
   engine.force('');
   assert.equal(asks.length, 3, 'asking on purpose always works');
+});
+
+test('answer now survives someone who keeps talking', async () => {
+  const { say, reply, engine, asks, shown, wait } = setup();
+  await say('So tell us about the queue.');
+  await reply(0, 'SKIP');
+  engine.force('');
+  wait(500);
+  await say('Yeah, um.');
+  assert.equal(asks[1].signal.aborted, true);
+  assert.equal(asks[2].force, true);
+  await reply(2, 'SKIP');
+  assert.deepEqual(shown, [['error', 'No answer found for that']]);
+});
+
+test('pressing answer now again while it is working asks only once', async () => {
+  const { say, engine, asks } = setup();
+  await say('So tell us about the queue.');
+  engine.force('');
+  engine.force('');
+  assert.equal(asks.length, 2);
+  engine.force('and the retries');
+  assert.equal(asks.length, 3, 'new words are a new request');
+});
+
+test('a filler word after a question neither delays nor repeats the answer', async () => {
+  const { say, reply, asks, shown, wait } = setup();
+  await say('Why did you pick SQLite?');
+  wait(500);
+  await say('Right.');
+  assert.equal(asks.length, 1);
+  assert.equal(asks[0].signal.aborted, false);
+  await reply(0, 'Q: SQLite\n- one user');
+  assert.equal(shown[0][0], 'question');
+});
+
+test('noises without words do not tie two separate remarks together', async () => {
+  const { say, asks, wait } = setup();
+  await say('Why did you pick SQLite?');
+  for (let i = 0; i < 5; i++) {
+    wait(1000);
+    await say('');
+  }
+  wait(1000);
+  await say('Okay that sounds good to me.');
+  assert.equal(asks[1].utterance, 'Okay that sounds good to me.');
+});
+
+test('slow recognition does not mix up which words belong together', async () => {
+  const { engine, asks, wait } = setup();
+  const speak = () => {
+    engine.speechStart();
+    wait(1000);
+    return engine.pause();
+  };
+  const first = speak();
+  wait(5000);
+  const second = speak();
+  engine.final('Why did you pick SQLite?', first);
+  engine.final('How do you test all of it', second);
+  await settle();
+  assert.equal(asks[1].utterance, 'How do you test all of it');
 });

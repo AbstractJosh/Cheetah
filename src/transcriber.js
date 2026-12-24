@@ -53,12 +53,13 @@ function createTranscriber({ recognize, onFinal, onError }) {
     append(buf) { speech.push(buf); },
 
     // `knownText` (or a promise of it) is what current() already returned for this speech.
-    commit(knownText) {
+    // `segment` is handed back with the text, to tell which stretch of speech it belongs to.
+    commit(knownText, segment) {
       if (!speech.length) return;
       const result = knownText === undefined ? transcribe(speech) : queue.then(() => knownText);
       speech = [];
       queue = result.then(
-        (text) => { if (!closed) onFinal(text); },
+        (text) => { if (!closed) onFinal(text, segment); },
         () => { if (!closed) onError('Some speech could not be recognised'); },
       );
     },

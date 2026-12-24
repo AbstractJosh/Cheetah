@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { app, safeStorage, shell } = require('electron');
+const { app, net, safeStorage, shell } = require('electron');
 const { createConfig } = require('./config');
 const { createChatGPT } = require('./chatgpt');
 
@@ -21,6 +21,7 @@ function openAccount() {
       load: () => JSON.parse(config.getSecret('chatgpt') ?? 'null'),
       save: (record) => config.setSecret('chatgpt', JSON.stringify(record)),
       openExternal: (url) => shell.openExternal(url),
+      fetch: (...args) => net.fetch(...args), // honours the system proxy, unlike Node's own
     })),
   };
 }

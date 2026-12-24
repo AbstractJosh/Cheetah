@@ -5,16 +5,21 @@ const ignore = require('ignore');
 
 const MAX_FILE_BYTES = 200 * 1024;
 
+const CODE = ['js', 'cjs', 'mjs', 'jsx', 'ts', 'tsx', 'py', 'go', 'rs', 'java', 'kt', 'cs', 'rb', 'php', 'swift', 'c', 'cpp', 'h'];
+const SECRET_NAMES = ['credential', 'credentials', 'secret', 'secrets', 'password', 'passwords'];
+
 // Anything starting with a dot is skipped as well: .env, .npmrc, .git, .aws and so on.
 const NEVER = ignore().add([
-  'node_modules/', 'bower_components/', 'dist/', 'build/', 'target/', 'coverage/', 'venv/', '__pycache__/',
-  '*.pem', '*.key', '*.pfx', '*.p12', '*.jks', '*.keystore', '*.kdbx', '*.ppk', 'id_rsa*', 'id_dsa*', 'id_ecdsa*', 'id_ed25519*',
-  'credentials', 'credentials.*', '!credentials.js', '!credentials.ts', '!credentials.py', '*credentials*.json', 'client_secret*.json',
-  'service-account*.json', 'secrets.json', 'secrets.yml', 'secrets.yaml', 'secrets.toml', '*.tfvars', '*.tfstate',
+  // credentials.json, secrets.yml, passwords.txt and so on, but not the source code that handles them
+  ...SECRET_NAMES.flatMap((name) => [name, `${name}.*`, ...CODE.map((extension) => `!${name}.${extension}`)]),
+  'node_modules/', 'bower_components/', 'secrets/', 'dist/', 'build/', 'target/', 'coverage/', 'venv/', '__pycache__/',
+  '*.env', '*.env.*', 'env.local', '*.pem', '*.key', '*.p8', '*.pfx', '*.p12', '*.jks', '*.keystore', '*.kdbx', '*.ppk', 'id_rsa*', 'id_dsa*', 'id_ecdsa*', 'id_ed25519*',
+  '*credentials*.json', 'client_secret*.json', '*service*account*.json', '*firebase-adminsdk*.json', 'token.json', 'kubeconfig*',
+  'local.settings.json', 'appsettings*.json', 'wp-config.php', '*.tfvars', '*.tfvars.json', '*.tfstate', '*.tfstate.*',
   'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'poetry.lock', 'uv.lock', 'Pipfile.lock',
   'Cargo.lock', 'composer.lock', 'Gemfile.lock', 'packages.lock.json',
 ]);
-const ACCESS_KEY = /\b(?:sk-[\w-]{20,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|AKIA[0-9A-Z]{16}|AIza[\w-]{35}|xox[abprs]-[\w-]{10,})/g;
+const ACCESS_KEY = /\b(?:sk-[\w-]{20,}|[rs]k_live_\w{16,}|sk_test_\w{16,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|AKIA[0-9A-Z]{16}|AIza[\w-]{35}|xox[abprs]-[\w-]{10,})/g;
 
 function rank(file) {
   if (/^readme(\.\w+)?$/i.test(file)) return 0;
@@ -45,10 +50,12 @@ async function listFiles(root, maxFiles) {
       const text = await fs.readFile(path.join(root, dir, '.gitignore'), 'utf8').catch(() => '');
       rules.push({ base: dir, matcher: ignore().add(text) });
     }
-    for (const entry of entries) {
-      if (entry.name.startsWith('.')) continue;
-      const file = dir + entry.name;
-      // Links are neither, so nothing outside the folder is ever reached.
+    for (const found of entries) {
+      if (found.name.startsWith('.')) continue;
+      const file = dir + found.name;
+      // Node can list OneDrive files as links. lstat tells them from real links, which are neither files nor
+      // directories here, so nothing outside the folder is ever reached.
+      const entry = found.isSymbolicLink() ? await fs.lstat(path.join(root, file)).catch(() => found) : found;
       if (entry.isDirectory()) {
         if (!NEVER.ignores(`${file}/`) && !isIgnored(rules, `${file}/`)) await walk(`${file}/`, rules);
       } else if (entry.isFile() && !NEVER.ignores(file) && !isIgnored(rules, file)) {

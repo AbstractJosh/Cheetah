@@ -3,6 +3,7 @@ const plural = (count, word) => `${count.toLocaleString('en')} ${word}${count ==
 
 function nextStep(state) {
   if (!state.ready) return state.provider === 'claude' ? 'Add your Claude key first' : 'Sign in with ChatGPT first';
+  if (state.projectLoading) return 'Reading your project folder';
   if (!state.project) return 'Choose your project folder first';
   if (!state.consented) return 'Last step: tick the box at the bottom';
   return '';
@@ -22,7 +23,8 @@ function show(state) {
 
   el('folder').textContent = state.projectDir ?? 'No folder chosen';
   el('folder').title = state.projectDir ?? '';
-  el('files').textContent = state.project ? `${plural(state.project.files, 'file')}, ${plural(state.project.characters, 'character')}` : '';
+  const loaded = state.project ? `${plural(state.project.files, 'file')}, ${plural(state.project.characters, 'character')}` : '';
+  el('files').textContent = state.projectLoading ? 'Reading files' : loaded;
   el('choose-folder').textContent = state.projectDir ? 'Change' : 'Choose folder';
   el('project-problem').textContent = state.projectProblem ?? '';
   el('project-problem').hidden = !state.projectProblem;
@@ -52,6 +54,7 @@ function showSliders() {
   el('opacity-value').textContent = `${Math.round(el('opacity').value * 100)}%`;
 }
 
+let signInAttempt = 0;
 const run = async (...args) => show(await cheetah.run(...args));
 const change = (name, read) => (event) => run('change', name, read(event.target));
 
@@ -59,7 +62,8 @@ el('sign-in').addEventListener('click', () => {
   // Clicking again starts over, for when the browser page was closed.
   el('next').textContent = 'Approve Cheetah in your browser, then come back';
   el('next').classList.remove('problem');
-  run('sign-in');
+  const attempt = ++signInAttempt;
+  cheetah.run('sign-in').then((state) => { if (attempt === signInAttempt) show(state); }); // an earlier attempt just ends quietly
 });
 el('sign-out').addEventListener('click', () => run('sign-out'));
 el('usage').addEventListener('click', cheetah.openUsage);
@@ -81,6 +85,7 @@ el('claude-remove').addEventListener('click', () => run('claude-key', ''));
 el('choose-folder').addEventListener('click', () => run('choose-folder'));
 el('start').addEventListener('click', () => run('start'));
 
+cheetah.on('refresh', () => run('state')); // a project folder started or finished loading
 // Reopened during a call. Not on focus: that would wipe a sign-in problem as the user returns from the browser.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) run('state'); });
 run('state');

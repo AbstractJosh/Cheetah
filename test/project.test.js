@@ -27,7 +27,10 @@ test('secrets, dependencies and build output are never read', async (t) => {
   const secret = 'TOP-SECRET-VALUE';
   const hidden = [
     '.env', '.env.local', 'server/.env.production', '.npmrc', 'cert.pem', 'cert.PEM', 'private.key', 'id_rsa', 'id_ed25519', 'credentials.json',
-    'config/credentials', 'google-credentials.json', 'client_secret_123.json', 'secrets.yml', 'store.pfx', 'prod.tfvars', '.git/config', '.aws/config',
+    'config/credentials', 'google-credentials.json', 'client_secret_123.json', 'secrets.yml', 'store.pfx', 'prod.tfvars',
+    'prod.env', 'docker/app.env', 'app.env.production', 'env.local', 'secret.json', 'secrets/db.yaml', 'passwords.txt', 'local.settings.json',
+    'appsettings.json', 'appsettings.Production.json', 'terraform.tfstate.backup', 'prod.tfvars.json', 'service_account.json',
+    'serviceAccountKey.json', 'my-firebase-adminsdk-1.json', 'token.json', 'cert.p8', 'kubeconfig', 'wp-config.php', '.git/config', '.aws/config',
     'node_modules/a/index.js', 'web/node_modules/b/index.js', 'dist/app.js', 'build/app.js', '__pycache__/x.py', 'package-lock.json', 'yarn.lock',
   ];
   const root = folder(t, { 'index.js': 'ok', ...Object.fromEntries(hidden.map((name) => [name, secret])) });
@@ -44,7 +47,7 @@ test('a private key inside an ordinary file keeps that file out', async (t) => {
 });
 
 test('access keys written into code are blanked out', async (t) => {
-  const keys = [`sk-proj-${'a1'.repeat(20)}`, `ghp_${'b2'.repeat(18)}`, 'AKIAABCDEFGHIJKLMNOP', `AIza${'c'.repeat(35)}`, 'xoxb-1234567890-abcdef'];
+  const keys = [`sk-proj-${'a1'.repeat(20)}`, `ghp_${'b2'.repeat(18)}`, 'AKIAABCDEFGHIJKLMNOP', `AIza${'c'.repeat(35)}`, 'xoxb-1234567890-abcdef', `sk_live_${'d4'.repeat(12)}`];
   const root = folder(t, { 'config.js': keys.map((key) => `use("${key}")`).join('\n') });
   const { text } = await loadProject(root);
   for (const key of keys) assert.ok(!text.includes(key), key);
@@ -97,4 +100,10 @@ test('an empty, missing or enormous folder is refused in plain words', async (t)
   await assert.rejects(loadProject(path.join(os.tmpdir(), 'cheetah-does-not-exist')), { message: 'That folder could not be opened' });
   const root = folder(t, { 'a.js': 'x', 'b.js': 'x', 'c.js': 'x' });
   await assert.rejects(loadProject(root, { maxFiles: 2 }), { message: 'That folder has too many files. Choose the project folder itself' });
+});
+
+test('source files that merely handle secrets are still read', async (t) => {
+  const names = ['credentials.js', 'secrets.py', 'secret.ts', 'passwords.go', 'environment.js'];
+  const root = folder(t, Object.fromEntries(names.map((name) => [name, 'ok'])));
+  assert.deepEqual([...(await loadProject(root)).included].sort(), [...names].sort());
 });

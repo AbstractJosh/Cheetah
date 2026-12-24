@@ -52,7 +52,7 @@ async function fakeOpenAI(t, rules = {}) {
       }
       if (request.url === '/v1/models') {
         calls.models.push(request.headers.authorization);
-        return send(200, { models: rules.models ?? [] });
+        return send(rules.modelsStatus ?? 200, { models: rules.models ?? [] });
       }
       return send(404, {});
     });
@@ -255,4 +255,36 @@ for (const [name, slugs, expected] of [
 test('an account without models gets a clear message', async (t) => {
   const { chatgpt } = await setup(t, { record: SIGNED_IN });
   await assert.rejects(chatgpt.model(), /no models/);
+});
+
+test('a rejected sign-in is renewed once, then given up so the button comes back', async (t) => {
+  const { chatgpt, state, calls } = await setup(t, { record: { ...SIGNED_IN, renewedAt: 0 } });
+  assert.equal(await chatgpt.renew(), true);
+  assert.equal(calls.token.length, 1);
+  assert.equal(await chatgpt.token(), 'access-1');
+  assert.equal(await chatgpt.renew(), false, 'a brand new token was rejected too');
+  assert.equal(calls.token.length, 1);
+  assert.equal(chatgpt.signedIn(), false);
+  assert.deepEqual(state.record, { hostId: 'urn:uuid:host', clientId: 'oaiapp_issued' });
+});
+
+test('renewing without internet keeps the sign-in', async (t) => {
+  const { chatgpt } = await setup(t, { record: { ...SIGNED_IN, renewedAt: 0 }, rules: { token: () => 'drop' } });
+  assert.equal(await chatgpt.renew(), false);
+  assert.equal(chatgpt.signedIn(), true);
+});
+
+test('a rejected sign-in while listing models says to sign in again', async (t) => {
+  const { chatgpt } = await setup(t, { record: SIGNED_IN, rules: { modelsStatus: 401 } });
+  await assert.rejects(chatgpt.model(), { code: 'subscription_sharing_invalid_user', message: 'ChatGPT no longer accepts this sign-in. Sign in again' });
+});
+
+test('all requests go through the network code it is given', async () => {
+  const asked = [];
+  const chatgpt = createChatGPT({
+    load: () => SIGNED_IN, save() {}, openExternal() {}, now: () => 1_000_000,
+    fetch: async (url) => { asked.push(url); return Response.json({ models: [{ slug: 'a', visibility: 'list' }] }); },
+  });
+  assert.equal(await chatgpt.model(), 'a');
+  assert.deepEqual(asked, ['https://api.openai.com/v1/models']);
 });

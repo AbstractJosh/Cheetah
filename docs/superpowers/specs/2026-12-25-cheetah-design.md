@@ -56,7 +56,7 @@ Claude stays as an optional provider using an API key.
    and that people consent to their speech being processed.
 2. **Project loading.** Read-only. Respect `.gitignore`; skip `.env*`, key/credential files,
    dependencies, build output, binaries and very large files. Send the project as one stable,
-   cacheable prompt prefix, warmed before the call. Over the size cap, take README/docs first, then
+   prompt prefix (Claude caches it; ChatGPT plan sign-in does not allow that). Over the size cap, take README/docs first, then
    source, and list what was left out **(call)**.
 3. **Listening.** Capture computer output audio only (not the user's microphone) and turn it into
    text on the PC. Local voice detection finds pauses; pause length is a setting,
@@ -100,8 +100,8 @@ focus. Shows listening status, provider, question, bullets and file references.
 
 ## Failures
 
-Always shown in the overlay, never silent: bad key or no credit, lost connection (reconnect
-automatically), no audio arriving, project unreadable. If a request fails, keep the last answer.
+Always shown in the overlay, never silent: signed out, plan limit reached, bad key or no credit, lost
+connection (reconnect automatically), no audio arriving, project unreadable. If a request fails, keep the last answer.
 
 ## Build order
 

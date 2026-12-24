@@ -11,6 +11,7 @@ const CALLBACK_PATH = '/auth/callback';
 const USUAL_PORT = 1455;
 const RENEW_EARLY_MS = 10 * 60_000;
 const NEARLY_EXPIRED_MS = 60_000;
+const JUST_RENEWED_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 const DEAD_SIGN_IN = new Set([
   'invalid_grant', 'invalid_refresh_token', 'token_expired', 'refresh_token_expired', 'refresh_token_invalidated', 'refresh_token_reused',
@@ -40,7 +41,7 @@ async function listen(server) {
 }
 
 function createChatGPT({
-  load, save, openExternal, now = Date.now, issuer = 'https://auth.openai.com', api = RESOURCE, signInTimeoutMs = 5 * 60_000,
+  load, save, openExternal, fetch = globalThis.fetch, now = Date.now, issuer = 'https://auth.openai.com', api = RESOURCE, signInTimeoutMs = 5 * 60_000,
 }) {
   let record = load() ?? {};
   let refreshing = null;
@@ -157,6 +158,7 @@ function createChatGPT({
       accessToken: tokens.access_token,
       refreshToken: tokens.refresh_token,
       expiresAt: now() + tokens.expires_in * 1000,
+      renewedAt: now(),
       email: claims.email,
     });
   }
@@ -173,6 +175,7 @@ function createChatGPT({
           accessToken: tokens.access_token,
           refreshToken: tokens.refresh_token ?? used,
           expiresAt: now() + tokens.expires_in * 1000,
+          renewedAt: now(),
         });
       } catch (error) {
         if (!DEAD_SIGN_IN.has(error.code)) throw error;
@@ -191,6 +194,16 @@ function createChatGPT({
     return record.accessToken;
   }
 
+  // For when OpenAI turns down a token that should still work. Resolves with whether a retry is worthwhile.
+  async function renew() {
+    if (!record.refreshToken) return false;
+    if (now() - record.renewedAt < JUST_RENEWED_MS) {
+      update(registration(record)); // even a new token is turned down, so only signing in again can help
+      return false;
+    }
+    return refresh().then(() => true, () => false);
+  }
+
   async function signOut() {
     const { refreshToken, clientId } = record;
     update(registration(record));
@@ -206,6 +219,9 @@ function createChatGPT({
 
   async function model() {
     const response = await request(`${api}/models`, { headers: { authorization: `Bearer ${await token()}` } });
+    if (response.status === 401) {
+      throw Object.assign(new Error('ChatGPT no longer accepts this sign-in. Sign in again'), { code: 'subscription_sharing_invalid_user' });
+    }
     if (!response.ok) throw new Error(`ChatGPT did not list its models (HTTP ${response.status})`);
     const { models = [] } = await response.json();
     const slugs = models.filter((entry) => entry.visibility === 'list').map((entry) => entry.slug);
@@ -213,7 +229,7 @@ function createChatGPT({
     return FASTEST_FIRST.find((slug) => slugs.includes(slug)) ?? slugs[0];
   }
 
-  return { signIn, signOut, token, model, signedIn: () => Boolean(record.refreshToken), email: () => record.email ?? null };
+  return { signIn, signOut, renew, token, model, signedIn: () => Boolean(record.refreshToken), email: () => record.email ?? null };
 }
 
 module.exports = { createChatGPT };

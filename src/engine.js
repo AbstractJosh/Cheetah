@@ -6,15 +6,14 @@ const CONTEXT_MS = 60_000;
 
 function createEngine({ answerer, now = Date.now, onQuestion, onText, onDone, onError, onTiming = () => {} }) {
   const history = []; // { text, startedAt, endedAt }, oldest first
-  const running = new Map(); // id -> AbortController
+  const running = new Map(); // id -> { controller, utterance, force }
   let nextId = 1;
   let shownId = 0;
   let latestId = 0;
-  let speech = { startedAt: 0, continues: false };
-  let segment = null; // the last stretch of speech that ended in a pause
+  let startedAt = 0;
 
   function abortOlderThan(id) {
-    for (const [other, controller] of running) if (other < id) controller.abort();
+    for (const [other, request] of running) if (other < id) request.controller.abort();
   }
 
   function contextBefore(entry) {
@@ -31,7 +30,7 @@ function createEngine({ answerer, now = Date.now, onQuestion, onText, onDone, on
     let answerText = '';
     let timed = pausedAt === null;
     latestId = id;
-    running.set(id, controller);
+    running.set(id, { controller, utterance, force });
 
     function reportTiming() {
       if (timed) return;
@@ -83,32 +82,33 @@ function createEngine({ answerer, now = Date.now, onQuestion, onText, onDone, on
   }
 
   return {
-    speechStart() {
-      const startedAt = now();
-      speech = { startedAt, continues: segment !== null && startedAt - segment.pausedAt <= CONTINUE_MS };
-    },
+    speechStart() { startedAt = now(); },
 
-    pause(silence) {
-      segment = { ...speech, pausedAt: now(), silence };
-    },
+    // Returns what final() needs to know about the stretch of speech that just ended.
+    pause(silence) { return { startedAt, pausedAt: now(), silence }; },
 
-    final(rawText) {
+    final(rawText, { startedAt: from, pausedAt, silence }) {
       const text = rawText.trim();
       if (!text) return;
-      const { startedAt, continues, pausedAt, silence } = segment ?? { ...speech, pausedAt: now() };
+      const tiny = text.split(/\s+/).length < 3 && !text.endsWith('?');
       let entry = history.at(-1);
-      if (continues && entry && startedAt - entry.startedAt <= MAX_UTTERANCE_MS) {
+      let force = false;
+      if (entry && from - entry.endedAt <= CONTINUE_MS && from - entry.startedAt <= MAX_UTTERANCE_MS) {
+        const filler = tiny && entry.text.endsWith('?'); // "Right." after a question changes nothing
         entry.text += ` ${text}`;
         entry.endedAt = pausedAt;
+        if (filler) return;
         // Drop the draft for the unfinished sentence, but leave an answer that is already on screen.
-        if (latestId !== shownId) running.get(latestId)?.abort();
+        const draft = latestId === shownId ? undefined : running.get(latestId);
+        draft?.controller.abort();
+        force = draft?.force ?? false; // the user is still waiting for the answer they asked for
       } else {
-        entry = { text, startedAt, endedAt: pausedAt };
+        entry = { text, startedAt: from, endedAt: pausedAt };
         history.push(entry);
         while (history.length > 1 && history[0].endedAt < now() - CONTEXT_MS) history.shift();
       }
-      const tiny = entry.text.split(/\s+/).length < 3 && !entry.text.endsWith('?');
-      if (!tiny) answer({ utterance: entry.text, context: contextBefore(entry), pausedAt, silence });
+      const worthAsking = force || entry.text.endsWith('?') || entry.text.split(/\s+/).length >= 3;
+      if (worthAsking) answer({ utterance: entry.text, context: contextBefore(entry), force, pausedAt, silence });
     },
 
     force(partialText) {
@@ -118,10 +118,9 @@ function createEngine({ answerer, now = Date.now, onQuestion, onText, onDone, on
         onError('Nothing has been said yet');
         return;
       }
+      if ([...running.values()].some((request) => request.force && request.utterance === utterance)) return;
       answer({ utterance, context: contextBefore(entry), force: true });
     },
-
-    setAnswerer(next) { answerer = next; },
 
     stop() { abortOlderThan(Infinity); },
   };

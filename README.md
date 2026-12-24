@@ -36,13 +36,13 @@ It runs on 64-bit Windows 10 and 11, understands spoken **English**, and uses yo
 |---|---|
 | Call audio | Nowhere. Speech becomes text on your PC and the audio is not saved |
 | Text of what was said (the last remark plus about a minute before it) | OpenAI, or Anthropic if you use a Claude key |
-| Text of your project files | The same, with every question |
+| Text of your project files | The same, after nearly every pause in the conversation |
 | Your sign-in or Claude key | Stored encrypted on your PC, sent only to OpenAI or Anthropic |
 
 Cheetah has no server and collects nothing. It never changes your project files.
 
-It skips files that usually hold secrets (`.env`, keys, credentials and anything starting with a dot),
-everything in your `.gitignore`, dependencies, build output, and files over 200 KB. Well-known kinds of access keys inside
+It skips files whose names suggest secrets (`.env`, keys, credentials, passwords and anything starting with a dot),
+whatever the `.gitignore` files inside the folder you choose list, dependencies, build output, and files over 200 KB. Well-known kinds of access keys inside
 other files are blanked out. It cannot recognise every secret, so do not point it at a folder that has passwords in ordinary files.
 
 ## Your ChatGPT plan

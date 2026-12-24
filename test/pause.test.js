@@ -107,3 +107,15 @@ test('finishing early ends the speech during a lull, but not while someone is ta
   feed(silence(600));
   assert.deepEqual(events, ['start', 'pause 240']);
 });
+
+test('when a forced split lands on a lull, the lull is announced first', () => {
+  for (let maxSpeechMs = 300; maxSpeechMs <= 900; maxSpeechMs += 20) {
+    const events = [];
+    const detector = createPauseDetector({
+      maxSpeechMs, lullMs: 200, onStart() {}, onAudio() {}, onLull: () => events.push('lull'), onPause: (ms) => events.push(ms),
+    });
+    const all = Buffer.concat([tone(400), silence(600)]);
+    for (let at = 0; at < all.length; at += 640) detector.push(all.subarray(at, at + 640));
+    events.forEach((event, i) => { if (event >= 200) assert.equal(events[i - 1], 'lull', `split at ${maxSpeechMs}`); });
+  }
+});

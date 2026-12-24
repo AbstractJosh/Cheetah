@@ -7,8 +7,9 @@ contextBridge.exposeInMainWorld('cheetah', {
   run: (action, ...args) => (SETUP_ACTIONS.includes(action) ? ipcRenderer.invoke(action, ...args) : Promise.reject(new Error('Unknown action'))),
   openUsage: () => ipcRenderer.send('open-usage'),
 
+  on: (name, handler) => ipcRenderer.on(`event:${name}`, (event, ...args) => handler(...args)),
+
   // Overlay
-  on: (name, handler) => ipcRenderer.on(`overlay:${name}`, (event, ...args) => handler(...args)),
   sendAudio: (buffer) => ipcRenderer.send('audio', buffer),
   answerNow: () => ipcRenderer.send('answer-now'),
   openSetup: () => ipcRenderer.send('open-setup'),

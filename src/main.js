@@ -1,9 +1,8 @@
 const path = require('node:path');
 const { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, net, screen, session, shell } = require('electron');
 const { openAccount } = require('./account');
-const { createAnswerer } = require('./answerer');
+const { createConnection } = require('./connection');
 const { placeOverlay } = require('./placement');
-const { loadProject } = require('./project');
 const { createSession } = require('./session');
 const { loadRecognizer, MODEL_DIR } = require('./transcriber');
 
@@ -24,12 +23,11 @@ const CHANGEABLE = {
   opacity: between(0.4, 1),
 };
 
-const { config, ...account } = openAccount();
+const { config, chatgpt } = openAccount();
+const connection = createConnection({ config, chatgpt, fetch: chromiumFetch, onProjectChange: () => toSetup('refresh') });
 let setup;
 let overlay = null;
 let call = null;
-let project = null; // { text, included, omitted }
-let projectProblem = null;
 let quitting = false;
 
 function createWindow(options) {
@@ -45,49 +43,24 @@ function createWindow(options) {
 
 // ---- Setup screen ----
 
-function ready() {
-  return config.get().provider === 'claude' ? Boolean(config.getSecret('claudeKey')) : account.chatgpt().signedIn();
+function toSetup(name) {
+  if (setup && !setup.isDestroyed()) setup.webContents.send(`event:${name}`);
 }
 
 function setupState() {
   const { bounds, ...settings } = config.get();
+  const { content, loading, problem } = connection.project();
   return {
     ...settings,
-    signedIn: account.chatgpt().signedIn(),
-    email: account.chatgpt().email(),
+    signedIn: chatgpt().signedIn(),
+    email: chatgpt().email(),
     hasClaudeKey: Boolean(config.getSecret('claudeKey')),
-    ready: ready(),
-    project: project && { files: project.included.length, characters: project.text.length, omitted: project.omitted },
-    projectProblem,
+    ready: connection.ready(),
+    project: content && { files: content.included.length, characters: content.text.length, omitted: content.omitted },
+    projectLoading: loading,
+    projectProblem: problem,
     inCall: overlay !== null,
   };
-}
-
-async function openProject(dir) {
-  project = null;
-  projectProblem = null;
-  try {
-    project = await loadProject(dir);
-  } catch (error) {
-    projectProblem = error.message;
-  }
-}
-
-async function makeAnswerer() {
-  const { provider, fast } = config.get();
-  const shared = { provider, projectText: project.text, fetch: chromiumFetch };
-  if (provider === 'claude') return createAnswerer({ ...shared, apiKey: config.getSecret('claudeKey') });
-  const chatgpt = account.chatgpt();
-  return createAnswerer({ ...shared, apiKey: chatgpt.token, model: await chatgpt.model(), fast });
-}
-
-// Settings changed during a call apply to the next question.
-async function refreshCall() {
-  if (!overlay) return;
-  overlay.setOpacity(config.get().opacity);
-  showProvider();
-  call?.setSilence(config.get().silenceMs);
-  if (call && project && ready()) call.setAnswerer(await makeAnswerer());
 }
 
 // Every setup action answers with the new state, plus what went wrong, if anything did.
@@ -104,40 +77,40 @@ function handle(name, work) {
 }
 
 handle('state', () => {});
-handle('change', async (name, value) => {
+handle('change', (name, value) => {
   if (!Object.hasOwn(CHANGEABLE, name) || !CHANGEABLE[name](value)) throw new Error('That setting is not valid');
   config.set({ [name]: value });
-  await refreshCall();
+  overlay?.setOpacity(config.get().opacity);
+  call?.setSilence(config.get().silenceMs);
+  showProvider();
 });
 handle('sign-in', async () => {
-  await account.chatgpt().signIn();
+  await chatgpt().signIn();
   config.set({ provider: 'chatgpt' });
+  showProvider();
   setup.show();
-  await refreshCall();
 });
 handle('sign-out', async () => {
-  const confirmed = await account.chatgpt().signOut();
+  const confirmed = await chatgpt().signOut();
   if (config.getSecret('claudeKey')) config.set({ provider: 'claude' });
-  await refreshCall();
+  showProvider();
   if (!confirmed) throw new Error('Signed out on this PC, but OpenAI could not be reached. Remove Cheetah in your ChatGPT settings to be sure');
 });
-handle('claude-key', async (key) => {
+handle('claude-key', (key) => {
   const value = typeof key === 'string' ? key.trim() : '';
   config.setSecret('claudeKey', value || null);
-  if (value && !account.chatgpt().signedIn()) config.set({ provider: 'claude' });
-  if (!value) config.set({ provider: 'chatgpt' });
-  await refreshCall();
+  config.set({ provider: value ? 'claude' : 'chatgpt' });
+  showProvider();
 });
 handle('choose-folder', async () => {
   const { canceled, filePaths: [dir] } = await dialog.showOpenDialog(setup, { title: 'Choose your project folder', properties: ['openDirectory'] });
   if (canceled) return;
   config.set({ projectDir: dir });
-  await openProject(dir);
-  await refreshCall();
+  await connection.openProject(dir);
 });
-handle('start', async () => {
+handle('start', () => {
   if (!overlay) {
-    if (!ready() || !project || !config.get().consented) throw new Error('Finish the steps above first');
+    if (!connection.ready() || !connection.project().content || !config.get().consented) throw new Error('Finish the steps above first');
     startCall().catch((error) => toOverlay('problem', error.message));
   }
   setup.hide();
@@ -146,7 +119,7 @@ handle('start', async () => {
 // ---- Overlay and call ----
 
 function toOverlay(name, ...args) {
-  if (overlay) overlay.webContents.send(`overlay:${name}`, ...args);
+  if (overlay) overlay.webContents.send(`event:${name}`, ...args);
 }
 
 function showProvider() {
@@ -180,17 +153,23 @@ async function startCall() {
   await openOverlay();
   toOverlay('project', path.basename(config.get().projectDir));
   showProvider();
-  if (!globalShortcut.register('Control+Space', () => call?.force())) toOverlay('no-shortcut');
+  if (!globalShortcut.register('Control+Space', answerNow)) toOverlay('no-shortcut');
 
+  let recognize;
+  try {
+    recognize = await loadRecognizer(MODEL_DIR);
+  } catch (error) {
+    console.error(error);
+    toOverlay('problem', 'Speech recognition could not start. Reinstall Cheetah');
+    return;
+  }
   // Keeps trying, so a lost connection or an expired sign-in only needs fixing, not a restart.
   while (overlay && !call) {
     try {
-      const recognize = await loadRecognizer(MODEL_DIR);
-      const answerer = await makeAnswerer();
-      await answerer.warm();
+      await connection.warm();
       call = createSession({
         recognize,
-        answerer,
+        answerer: connection,
         silenceMs: config.get().silenceMs,
         onQuestion: (id, question) => toOverlay('question', question),
         onText: (id, delta) => toOverlay('text', delta),
@@ -205,8 +184,14 @@ async function startCall() {
   }
 }
 
+function answerNow() {
+  if (!call) return;
+  toOverlay('thinking');
+  call.force();
+}
+
 ipcMain.on('audio', (event, buffer) => call?.audio(Buffer.from(buffer)));
-ipcMain.on('answer-now', () => call?.force());
+ipcMain.on('answer-now', answerNow);
 ipcMain.on('open-setup', () => setup.show());
 ipcMain.on('open-usage', () => shell.openExternal(USAGE_PAGE));
 ipcMain.on('close', () => app.quit());
@@ -218,14 +203,13 @@ app.on('web-contents-created', (event, contents) => {
   contents.on('will-navigate', (navigation) => navigation.preventDefault());
 });
 
-app.whenReady().then(async () => {
+app.whenReady().then(() => {
   // Computer audio only. Windows requires asking for a screen too; the overlay drops it at once.
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
     const [source] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
     callback(source ? { video: source, audio: 'loopback' } : null);
   });
 
-  if (config.get().projectDir) await openProject(config.get().projectDir);
   setup = createWindow({ width: 560, height: 800, minWidth: 440, minHeight: 480 });
   setup.on('close', (event) => {
     if (quitting || !overlay) return;
@@ -234,6 +218,7 @@ app.whenReady().then(async () => {
   });
   setup.once('ready-to-show', () => setup.show());
   setup.loadFile(path.join(UI, 'setup.html'));
+  if (config.get().projectDir) connection.openProject(config.get().projectDir);
 });
 
 app.on('second-instance', () => setup?.show());

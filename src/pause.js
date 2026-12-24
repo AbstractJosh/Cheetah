@@ -51,8 +51,8 @@ function createPauseDetector({
         quietMs = loud ? 0 : quietMs + ms;
         speechMs += ms;
         // Someone who never pauses is split, so recognising their speech stays quick.
+        if (before < lullMs && quietMs >= lullMs) onLull();
         if (quietMs >= silenceMs || speechMs >= maxSpeechMs) end();
-        else if (before < lullMs && quietMs >= lullMs) onLull();
         return;
       }
 

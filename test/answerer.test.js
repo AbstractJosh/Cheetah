@@ -211,3 +211,36 @@ test('chatgpt: faster answers are only bought when switched on', async () => {
     assert.equal(client.requests[0].params.service_tier, tier);
   }
 });
+
+test('a connection lost halfway is explained in plain words', async () => {
+  for (const reason of ['net::ERR_INCOMPLETE_CHUNKED_ENCODING', 'terminated']) {
+    const client = fakeClient();
+    client.responses.create = () => (async function* () {
+      yield chatgptText('Q: Why');
+      throw new TypeError(reason);
+    }());
+    await assert.rejects(collect(chatgpt(client).ask(question)), { message: 'No connection to ChatGPT' });
+  }
+});
+
+test('an unexpected refusal is not shown as raw server text', async () => {
+  await assert.rejects(collect(chatgpt(fakeClient([failure('something_new')])).ask(question)), { message: 'ChatGPT could not answer (something_new)' });
+});
+
+test('a rejected sign-in can be told apart, so it can be renewed', async () => {
+  const code = 'subscription_sharing_invalid_user';
+  await assert.rejects(collect(chatgpt(fakeClient([failure(code)])).ask(question)), { code });
+});
+
+test('claude: environment variables cannot redirect the key or the text', async (t) => {
+  let reached = false;
+  const server = http.createServer((request, response) => { reached = true; response.writeHead(500).end(); }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${server.address().port}`;
+  t.after(() => { delete process.env.ANTHROPIC_BASE_URL; server.close(); });
+  let asked;
+  const fetch = async (url) => { asked = String(url); throw new TypeError('fetch failed'); };
+  await assert.rejects(collect(createAnswerer({ provider: 'claude', apiKey: 'test', projectText: PROJECT, fetch }).ask(question)));
+  assert.equal(reached, false);
+  assert.ok(asked.startsWith('https://api.anthropic.com/'), asked);
+});

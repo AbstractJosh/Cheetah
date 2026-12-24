@@ -3,10 +3,13 @@ const NO_AUDIO_MS = 15_000;
 
 let answer = '';
 let ready = false;
+let thinking = false; // the user pressed "Answer now" and nothing has come back yet
+let soundProblem = false;
 let heardAudio = false;
 let listeningSince = null;
 
 function showProblem(message) {
+  soundProblem = false;
   el('problem').textContent = message ?? '';
   el('problem').hidden = !message;
 }
@@ -14,6 +17,7 @@ function showProblem(message) {
 function showStatus() {
   const silent = !heardAudio && listeningSince !== null && Date.now() - listeningSince > NO_AUDIO_MS;
   if (!ready) el('status').textContent = 'Getting ready';
+  else if (thinking) el('status').textContent = 'Thinking';
   else el('status').textContent = silent ? 'No call audio yet' : 'Listening';
 }
 setInterval(showStatus, 1000);
@@ -61,8 +65,15 @@ cheetah.on('ready', () => {
   if (!el('problem').textContent.startsWith('Ctrl+Space')) showProblem();
   showStatus();
 });
-cheetah.on('question', (question) => {
+cheetah.on('thinking', () => {
+  thinking = true;
   showProblem();
+  showStatus();
+});
+cheetah.on('question', (question) => {
+  thinking = false;
+  showProblem();
+  showStatus();
   el('empty').hidden = true;
   el('question').textContent = question;
   answer = '';
@@ -73,7 +84,11 @@ cheetah.on('text', (delta) => {
   answer += delta;
   showAnswer();
 });
-cheetah.on('problem', showProblem);
+cheetah.on('problem', (message) => {
+  thinking = false;
+  showProblem(message);
+  showStatus();
+});
 
 el('now').addEventListener('click', cheetah.answerNow);
 el('setup').addEventListener('click', cheetah.openSetup);
@@ -100,7 +115,12 @@ async function listen() {
   for (const track of stream.getVideoTracks()) track.stop();
   const [audio] = stream.getAudioTracks();
   const context = new AudioContext({ sampleRate: 16000 });
-  await context.audioWorklet.addModule('pcm-worklet.js');
+  try {
+    await context.audioWorklet.addModule('pcm-worklet.js');
+  } catch (error) {
+    context.close();
+    throw error;
+  }
   const pcm = new AudioWorkletNode(context, 'pcm', { numberOfOutputs: 0 });
   pcm.port.onmessage = hear;
   context.createMediaStreamSource(new MediaStream([audio])).connect(pcm);
@@ -109,11 +129,13 @@ async function listen() {
     context.close();
     start();
   });
+  if (soundProblem) showProblem();
 }
 
 function start() {
   listen().catch((error) => {
     showProblem(`Cannot hear the computer's sound: ${error.message}`);
+    soundProblem = true;
     setTimeout(start, 5000);
   });
 }
