@@ -6,7 +6,7 @@ Times run from the end of the question to the first complete bullet.
 
 | Version | Answered | Median | Slowest | Waited for silence | First word | First bullet |
 |---|---|---|---|---|---|---|
-| Asks as soon as a sentence ends in "?" | 10 of 10 | 1600 ms | 2177 ms | 280 ms | 723 ms | 1348 ms |
+| Asks as soon as a sentence ends in "?" | 12 answers to 10 questions | 1600 ms | 2177 ms | 280 ms | 723 ms | 1348 ms |
 | Plus a shorter heading and first bullet | 10 of 10 | 1465 ms | 2892 ms | 280 ms | 734 ms | 1136 ms |
 
 "First word" and "First bullet" are counted from when the request is sent.
