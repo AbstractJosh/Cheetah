@@ -1,0 +1,23 @@
+{
+  "name": "cheetah",
+  "version": "0.1.0",
+  "description": "An overlay that helps you answer questions about your own project during online interviews",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test"
+  },
+  "author": "AbstractJosh",
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "ignore": "^7.0.18",
+    "openai": "^7.82.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}
