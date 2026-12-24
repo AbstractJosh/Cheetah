@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, desktopCapturer, ipcMain, session } = require('electron');
+const { openAccount } = require('./account');
 const { createAnswerer } = require('./answerer');
 const { createSession } = require('./session');
 const { loadRecognizer, MODEL_DIR } = require('./transcriber');
@@ -8,12 +9,7 @@ const { loadRecognizer, MODEL_DIR } = require('./transcriber');
 const ROOT = path.join(__dirname, '..');
 const SILENCE_MS = 500;
 
-try {
-  process.loadEnvFile(path.join(ROOT, '.env'));
-} catch {
-  // Keys can also come from the environment.
-}
-
+const account = openAccount();
 let overlay;
 let call;
 
@@ -43,11 +39,11 @@ function toOverlay(name, ...args) {
 async function startCall() {
   toOverlay('status', 'connecting');
   const recognize = await loadRecognizer(MODEL_DIR);
-  const provider = process.env.ANTHROPIC_API_KEY ? 'claude' : 'openai';
-  const apiKey = provider === 'claude' ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY;
+  // Interim until the setup screen exists: sign in on first start.
+  if (!account.chatgpt.signedIn()) await account.chatgpt.signIn();
   const docs = path.join(ROOT, 'docs', 'superpowers', 'specs');
   const projectText = fs.readdirSync(docs).map((name) => fs.readFileSync(path.join(docs, name), 'utf8')).join('\n');
-  const answerer = createAnswerer({ provider, apiKey, projectText });
+  const answerer = createAnswerer({ provider: 'chatgpt', apiKey: account.chatgpt.token, model: await account.chatgpt.model(), projectText });
   answerer.warm().catch((error) => toOverlay('error', error.message));
   call = createSession({
     recognize,
@@ -77,8 +73,7 @@ app.whenReady().then(() => {
   ipcMain.on('close', () => app.quit());
 
   createOverlay();
-  if (process.env.OPENAI_API_KEY) startCall().catch((error) => toOverlay('error', error.message));
-  else overlay.webContents.once('did-finish-load', () => toOverlay('error', 'Add OPENAI_API_KEY to the .env file, then restart'));
+  overlay.webContents.once('did-finish-load', () => startCall().catch((error) => toOverlay('error', error.message)));
 });
 
 app.on('window-all-closed', () => {

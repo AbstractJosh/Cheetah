@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
+const { once } = require('node:events');
 const { createAnswerer } = require('../src/answerer');
 
 const PROJECT = '=== README.md ===\n1|Uses SQLite.';
@@ -7,7 +9,7 @@ const PROJECT = '=== README.md ===\n1|Uses SQLite.';
 async function* stream(events) { yield* events; }
 
 // Stands in for both SDK clients at their network boundary and records what would be sent.
-function fakeClient(events = []) {
+function fakeClient(events = [COMPLETED]) {
   const requests = [];
   const record = (params, options) => { requests.push({ params, options }); return stream(events); };
   return { requests, messages: { stream: record, create: record }, responses: { create: record } };
@@ -15,7 +17,8 @@ function fakeClient(events = []) {
 
 const claudeText = (text) => ({ type: 'content_block_delta', delta: { type: 'text_delta', text } });
 const claudeThinking = (thinking) => ({ type: 'content_block_delta', delta: { type: 'thinking_delta', thinking } });
-const openaiText = (delta) => ({ type: 'response.output_text.delta', delta });
+const chatgptText = (delta) => ({ type: 'response.output_text.delta', delta });
+const COMPLETED = { type: 'response.completed' };
 
 async function collect(iterable) {
   let text = '';
@@ -25,15 +28,15 @@ async function collect(iterable) {
 
 const systemOf = {
   claude: (params) => JSON.stringify(params.system),
-  openai: (params) => JSON.stringify(params.input[0]),
+  chatgpt: (params) => JSON.stringify(params.input[0]),
 };
 const userOf = {
   claude: (params) => params.messages[0].content,
-  openai: (params) => params.input[1].content,
+  chatgpt: (params) => params.input[1].content,
 };
 
-for (const provider of ['claude', 'openai']) {
-  const make = (client) => createAnswerer({ provider, apiKey: 'test', projectText: PROJECT, client });
+for (const provider of ['claude', 'chatgpt']) {
+  const make = (client) => createAnswerer({ provider, apiKey: 'test', model: 'gpt-6-luna', projectText: PROJECT, client });
 
   test(`${provider}: everything that changes stays out of the cached part`, async () => {
     const client = fakeClient();
@@ -92,21 +95,105 @@ test('claude: only answer text is passed on, not thinking', async () => {
   assert.equal(await collect(answerer.ask({ utterance: 'Why?', context: '' })), 'Q: Why?');
 });
 
-test('openai: only answer text is passed on', async () => {
-  const client = fakeClient([{ type: 'response.created' }, openaiText('Q: Why'), openaiText('?'), { type: 'response.completed' }]);
-  const answerer = createAnswerer({ provider: 'openai', apiKey: 'test', projectText: PROJECT, client });
-  assert.equal(await collect(answerer.ask({ utterance: 'Why?', context: '' })), 'Q: Why?');
+const chatgpt = (client, now) => createAnswerer({ provider: 'chatgpt', apiKey: 'test', model: 'gpt-6-luna', projectText: PROJECT, client, now });
+const question = { utterance: 'Why?', context: '' };
+
+test('chatgpt: only answer text is passed on', async () => {
+  const client = fakeClient([{ type: 'response.created' }, chatgptText('Q: Why'), chatgptText('?'), COMPLETED]);
+  assert.equal(await collect(chatgpt(client).ask(question)), 'Q: Why?');
 });
 
-test('openai: a failure reported inside the stream becomes an error', async () => {
-  const client = fakeClient([{ type: 'response.failed', response: { error: { message: 'Server overloaded' } } }]);
-  const answerer = createAnswerer({ provider: 'openai', apiKey: 'test', projectText: PROJECT, client });
-  await assert.rejects(collect(answerer.ask({ utterance: 'Why?', context: '' })), /Server overloaded/);
-});
-
-test('openai answers are not stored by the provider', async () => {
+test('chatgpt: requests follow the rules for plan use', async () => {
   const client = fakeClient();
-  const answerer = createAnswerer({ provider: 'openai', apiKey: 'test', projectText: PROJECT, client });
-  await collect(answerer.ask({ utterance: 'Why?', context: '' }));
-  assert.equal(client.requests[0].params.store, false);
+  await chatgpt(client).warm();
+  await collect(chatgpt(client).ask(question));
+  const banned = ['max_output_tokens', 'temperature', 'top_p', 'metadata', 'user', 'truncation', 'previous_response_id', 'prompt_cache_retention'];
+  for (const { params } of client.requests) {
+    assert.equal(params.store, false);
+    assert.equal(params.stream, true);
+    assert.equal(params.model, 'gpt-6-luna');
+    assert.deepEqual(banned.filter((key) => key in params), []);
+    assert.ok(params.input.every((item) => item.role !== 'system'));
+  }
+});
+
+test('chatgpt: an answer that stops early is an error', async () => {
+  await assert.rejects(collect(chatgpt(fakeClient([chatgptText('Q: Why')])).ask(question)), /cut off/);
+});
+
+const failure = (code) => ({ type: 'response.failed', response: { error: { code, message: 'raw text from the server' } } });
+for (const [code, message] of [
+  ['subscription_sharing_usage_limit_exceeded', 'Your ChatGPT plan limit is used up for now'],
+  ['subscription_sharing_user_not_eligible', 'Your ChatGPT plan or workspace does not allow this'],
+  ['subscription_sharing_invalid_user', 'ChatGPT no longer accepts this sign-in. Sign in again'],
+  ['subscription_sharing_usage_unavailable', 'ChatGPT is busy. Try again in a moment'],
+]) {
+  test(`chatgpt: ${code} is explained in plain words`, async () => {
+    await assert.rejects(collect(chatgpt(fakeClient([failure(code)])).ask(question)), { message });
+  });
+}
+
+test('chatgpt: once the plan limit is reached, small talk stops using requests for a while', async () => {
+  let time = 0;
+  const client = fakeClient([failure('subscription_sharing_usage_limit_exceeded')]);
+  const answerer = chatgpt(client, () => time);
+  await assert.rejects(collect(answerer.ask(question)));
+  assert.equal(await collect(answerer.ask(question)), 'SKIP');
+  assert.equal(client.requests.length, 1);
+  await assert.rejects(collect(answerer.ask({ ...question, force: true })), 'asking on purpose still tries');
+  assert.equal(client.requests.length, 2);
+  time = 5 * 60_000 + 1;
+  await assert.rejects(collect(answerer.ask(question)));
+  assert.equal(client.requests.length, 3);
+});
+
+for (const [provider, status, body, message] of [
+  ['claude', 401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }, 'Claude rejected the API key'],
+  ['claude', 429, { type: 'error', error: { type: 'rate_limit_error', message: 'slow down' } }, 'Claude is busy. Try again in a moment'],
+  ['claude', 400, { type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API' } }, 'Your Claude API account has no credit left'],
+  ['chatgpt', 403, { error: { code: 'subscription_sharing_user_not_eligible', message: 'x' } }, 'Your ChatGPT plan or workspace does not allow this'],
+  ['chatgpt', 503, { detail: 'unavailable' }, 'ChatGPT is busy. Try again in a moment'],
+]) {
+  test(`${provider}: HTTP ${status} is explained as "${message}"`, async (t) => {
+    const server = http.createServer((request, response) => {
+      request.resume().on('end', () => {
+        response.writeHead(status, { 'content-type': 'application/json', 'retry-after-ms': '1' });
+        response.end(JSON.stringify(body));
+      });
+    }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => server.close());
+    const baseURL = `http://127.0.0.1:${server.address().port}`;
+    const answerer = createAnswerer({ provider, apiKey: 'test', model: 'm', projectText: PROJECT, baseURL });
+    await assert.rejects(collect(answerer.ask(question)), { message });
+    await assert.rejects(answerer.warm(), { message });
+  });
+}
+
+test('no internet is explained in plain words', async () => {
+  for (const [provider, name] of [['claude', 'Claude'], ['chatgpt', 'ChatGPT']]) {
+    const answerer = createAnswerer({ provider, apiKey: 'test', model: 'm', projectText: PROJECT, baseURL: 'http://127.0.0.1:1' });
+    await assert.rejects(collect(answerer.ask(question)), { message: `No connection to ${name}` });
+  }
+});
+
+test('chatgpt: a sign-in problem keeps its own message', async () => {
+  const apiKey = async () => { throw new Error('Your ChatGPT sign-in has ended. Sign in again'); };
+  const answerer = createAnswerer({ provider: 'chatgpt', apiKey, model: 'm', projectText: PROJECT, baseURL: 'http://127.0.0.1:1' });
+  await assert.rejects(collect(answerer.ask(question)), { message: 'Your ChatGPT sign-in has ended. Sign in again' });
+});
+
+test('token use is reported the same way for both providers', async () => {
+  const seen = [];
+  const make = (provider, events) => createAnswerer({
+    provider, apiKey: 'test', model: 'm', projectText: PROJECT, client: fakeClient(events), onUsage: (usage) => seen.push(usage),
+  });
+  await collect(make('claude', [
+    { type: 'message_start', message: { usage: { input_tokens: 50, cache_read_input_tokens: 900, cache_creation_input_tokens: 10, output_tokens: 1 } } },
+    { type: 'message_delta', delta: {}, usage: { output_tokens: 40 } },
+  ]).ask(question));
+  await collect(make('chatgpt', [
+    { type: 'response.completed', response: { usage: { input_tokens: 960, input_tokens_details: { cached_tokens: 900 }, output_tokens: 40 } } },
+  ]).ask(question));
+  assert.deepEqual(seen, [{ input: 960, cached: 900, output: 40 }, { input: 960, cached: 900, output: 40 }]);
 });

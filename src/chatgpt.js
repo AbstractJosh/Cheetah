@@ -1,0 +1,219 @@
+// "Continue with ChatGPT": lets answers use the person's own ChatGPT plan.
+// Follows https://developers.openai.com/siwc/token-sharing-open-source
+const crypto = require('node:crypto');
+const http = require('node:http');
+
+const RESOURCE = 'https://api.openai.com/v1';
+const PLAN_SCOPE = 'chatgpt.tokens.use.direct';
+const SCOPE = `openid profile email offline_access resource.invoke ${PLAN_SCOPE}`;
+const FIRST_TIME_CLIENT = 'dynamic_agent_client'; // only starts a registration; never saved
+const CALLBACK_PATH = '/auth/callback';
+const USUAL_PORT = 1455;
+const RENEW_EARLY_MS = 10 * 60_000;
+const NEARLY_EXPIRED_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 15_000;
+const DEAD_SIGN_IN = new Set([
+  'invalid_grant', 'invalid_refresh_token', 'token_expired', 'refresh_token_expired', 'refresh_token_invalidated', 'refresh_token_reused',
+]);
+const FASTEST_FIRST = ['gpt-6-luna', 'gpt-6.1-terra'];
+
+const random = () => crypto.randomBytes(32).toString('base64url');
+const MISMATCH = 'The reply from ChatGPT did not match this sign-in. Try again';
+
+function page(message) {
+  return `<!doctype html><meta charset="utf-8"><title>Cheetah</title>
+<body style="font:18px system-ui;max-width:32em;margin:20vh auto;padding:0 1em"><p>${message}</p></body>`;
+}
+
+async function listen(server) {
+  for (const port of [USUAL_PORT, 0]) {
+    try {
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, '127.0.0.1', () => { server.off('error', reject); resolve(); });
+      });
+      return server.address().port;
+    } catch (error) {
+      if (port === 0 || !['EADDRINUSE', 'EACCES'].includes(error.code)) throw error;
+    }
+  }
+}
+
+function createChatGPT({
+  load, save, openExternal, now = Date.now, issuer = 'https://auth.openai.com', api = RESOURCE, signInTimeoutMs = 5 * 60_000,
+}) {
+  let record = load() ?? {};
+  let refreshing = null;
+  let cancelSignIn = () => {};
+
+  function update(next) {
+    record = next;
+    save(record);
+  }
+  const registration = ({ hostId, clientId }) => ({ hostId, ...(clientId && { clientId }) });
+
+  async function request(url, options) {
+    try {
+      return await fetch(url, { ...options, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    } catch {
+      throw new Error('No connection to ChatGPT');
+    }
+  }
+
+  async function requestTokens(form) {
+    const response = await request(`${issuer}/api/accounts/oauth/token`, { method: 'POST', body: new URLSearchParams({ ...form, resource: RESOURCE }) });
+    const body = await response.json().catch(() => ({}));
+    if (response.ok) return body;
+    const code = typeof body.error === 'string' ? body.error : body.error?.code;
+    throw Object.assign(new Error(`ChatGPT sign-in failed (${code ?? `HTTP ${response.status}`})`), { code });
+  }
+
+  // Opens the browser and resolves with the parameters OpenAI sends back.
+  async function askInBrowser(parameters) {
+    const server = http.createServer();
+    const reply = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('The sign-in timed out. Try again')), signInTimeoutMs);
+      cancelSignIn = () => reject(new Error('The sign-in was started again'));
+      server.on('request', (incoming, response) => {
+        const url = new URL(incoming.url, 'http://127.0.0.1');
+        if (url.pathname !== CALLBACK_PATH) {
+          response.writeHead(404).end();
+          return;
+        }
+        const values = Object.fromEntries(url.searchParams);
+        const good = values.state === parameters.state && !values.error;
+        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', connection: 'close' });
+        response.end(page(good ? 'Almost done. You can close this tab and go back to Cheetah.' : 'That did not work. Close this tab and go back to Cheetah.'));
+        response.on('close', () => { clearTimeout(timer); resolve(values); });
+      });
+      server.once('close', () => clearTimeout(timer));
+    });
+    reply.catch(() => {}); // handled below; opening the browser may fail first
+    try {
+      const redirectUri = `http://127.0.0.1:${await listen(server)}${CALLBACK_PATH}`;
+      await openExternal(`${issuer}/api/accounts/authorize?${new URLSearchParams({ ...parameters, redirect_uri: redirectUri })}`);
+      return { redirectUri, values: await reply };
+    } finally {
+      server.close();
+      server.closeAllConnections();
+    }
+  }
+
+  // The token came straight from OpenAI over HTTPS, so its signature need not be checked again (OpenID Connect Core 3.1.3.7).
+  function checkIdToken(idToken, { clientId, nonce }) {
+    let claims;
+    try {
+      claims = JSON.parse(Buffer.from(idToken.split('.')[1], 'base64url').toString());
+    } catch {
+      throw new Error(MISMATCH);
+    }
+    const meantForUs = [claims.aud].flat().includes(clientId);
+    if (claims.iss !== issuer || !meantForUs || claims.nonce !== nonce || !(claims.exp * 1000 > Date.now())) throw new Error(MISMATCH);
+    return claims;
+  }
+
+  async function signIn() {
+    cancelSignIn();
+    if (!record.hostId) update({ ...record, hostId: `urn:uuid:${crypto.randomUUID()}` });
+    const { clientId: known, hostId, askForPlan } = record;
+    const verifier = random();
+    const state = random();
+    const nonce = random();
+    const { redirectUri, values } = await askInBrowser({
+      client_id: known ?? FIRST_TIME_CLIENT,
+      ...(!known && { agent_name_hint: 'Cheetah' }),
+      ...(askForPlan && { prompt: 'consent' }),
+      ext_agent_host_id: hostId,
+      response_type: 'code',
+      scope: SCOPE,
+      resource: RESOURCE,
+      state,
+      nonce,
+      code_challenge_method: 'S256',
+      code_challenge: crypto.createHash('sha256').update(verifier).digest('base64url'),
+    });
+
+    if (values.state !== state) throw new Error(MISMATCH);
+    if (values.error === 'access_denied') throw new Error('The sign-in was cancelled');
+    if (values.error) {
+      update({ hostId }); // the saved registration may be the problem, so register again next time
+      throw new Error(`ChatGPT sign-in failed (${values.error})`);
+    }
+    if (known && values.client_id && values.client_id !== known) throw new Error(MISMATCH);
+    const clientId = known ?? values.client_id;
+    if (!clientId || clientId === FIRST_TIME_CLIENT) throw new Error('ChatGPT did not finish setting up Cheetah. Try again');
+    update({ ...record, clientId });
+
+    const tokens = await requestTokens({
+      grant_type: 'authorization_code', client_id: clientId, code: values.code, code_verifier: verifier, redirect_uri: redirectUri,
+    });
+    const claims = checkIdToken(tokens.id_token, { clientId, nonce });
+    if (!tokens.scope?.split(' ').includes(PLAN_SCOPE)) {
+      update({ ...registration(record), askForPlan: true });
+      throw new Error('Cheetah was not allowed to use your ChatGPT plan. Sign in again and allow it');
+    }
+    update({
+      ...registration(record),
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token,
+      expiresAt: now() + tokens.expires_in * 1000,
+      email: claims.email,
+    });
+  }
+
+  // OpenAI replaces the refresh token every time, so two renewals must never run at once.
+  function refresh() {
+    refreshing ??= (async () => {
+      const used = record.refreshToken;
+      try {
+        const tokens = await requestTokens({ grant_type: 'refresh_token', client_id: record.clientId, refresh_token: used });
+        if (record.refreshToken !== used) return; // signed out or in again meanwhile
+        update({
+          ...record,
+          accessToken: tokens.access_token,
+          refreshToken: tokens.refresh_token ?? used,
+          expiresAt: now() + tokens.expires_in * 1000,
+        });
+      } catch (error) {
+        if (!DEAD_SIGN_IN.has(error.code)) throw error;
+        if (record.refreshToken === used) update(registration(record));
+        throw new Error('Your ChatGPT sign-in has ended. Sign in again');
+      }
+    })().finally(() => { refreshing = null; });
+    return refreshing;
+  }
+
+  async function token() {
+    if (!record.refreshToken) throw new Error('Sign in with ChatGPT first');
+    const left = record.expiresAt - now();
+    if (left < NEARLY_EXPIRED_MS) await refresh();
+    else if (left < RENEW_EARLY_MS) refresh().catch(() => {}); // still valid; the next call tries again
+    return record.accessToken;
+  }
+
+  async function signOut() {
+    const { refreshToken, clientId } = record;
+    update(registration(record));
+    if (!refreshToken) return true;
+    try {
+      const { revocation_endpoint: endpoint } = await (await request(`${issuer}/.well-known/openid-configuration`)).json();
+      const body = new URLSearchParams({ token: refreshToken, token_type_hint: 'refresh_token', client_id: clientId });
+      return (await request(endpoint, { method: 'POST', body })).ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async function model() {
+    const response = await request(`${api}/models`, { headers: { authorization: `Bearer ${await token()}` } });
+    if (!response.ok) throw new Error(`ChatGPT did not list its models (HTTP ${response.status})`);
+    const { models = [] } = await response.json();
+    const slugs = models.filter((entry) => entry.visibility === 'list').map((entry) => entry.slug);
+    if (!slugs.length) throw new Error('Your ChatGPT account has no models Cheetah can use');
+    return FASTEST_FIRST.find((slug) => slugs.includes(slug)) ?? slugs[0];
+  }
+
+  return { signIn, signOut, token, model, signedIn: () => Boolean(record.refreshToken), email: () => record.email ?? null };
+}
+
+module.exports = { createChatGPT };
