@@ -67,8 +67,9 @@ Anthropic [does not let other apps](https://code.claude.com/docs/en/legal-and-co
 its plan limits, so Cheetah needs an API key. **Use Claude** in the app walks you through it.
 
 - **Max, Ultra and Team** plans include
-  [monthly API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
-  Claim them once, link your Console organization, and a key from that organization spends them.
+  [monthly API credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers), from the eighth day of the
+  plan. Link a Console organization once, and a key from that organization spends them. When they run out, Cheetah stops
+  answering unless you have bought more.
 - **Free and Pro** plans include none. The key still works, but Anthropic bills what you use.
 
 ## Speed

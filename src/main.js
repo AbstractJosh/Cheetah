@@ -12,7 +12,7 @@ const UI = path.join(__dirname, '..', 'ui');
 const PAGES = {
   usage: 'https://chatgpt.com/settings/usage',
   claudeBilling: 'https://claude.ai/settings/billing',
-  claudeKeys: 'https://platform.claude.com/settings/keys',
+  claudeKeys: 'https://platform.claude.com/keys/api-keys',
 };
 const RETRY_MS = 5000;
 // Chromium's network code keeps connections open between questions and honours the system proxy.
