@@ -1,6 +1,6 @@
 # Cheetah: design
 
-Status: approved 2026-12-25. Items marked **(call)** are Claude's choices, not requests from the owner.
+Status: approved 2026-12-25; revised the same day to remove paid API use (owner's decision). Items marked **(call)** are Claude's choices, not requests from the owner.
 
 ## Intent
 
@@ -14,17 +14,18 @@ files in an overlay. First users: the owner and friends, for testing.
   is a goal, not yet measured.
 - Answer questions; stay quiet while people are just talking.
 - Answers come from the project, with file references. If the project doesn't cover it, say so.
-- Users bring their own API keys.
+- No API bill: users sign in with their own ChatGPT plan, and speech is recognised on their PC.
 
 ## Non-goals (first version)
 
-- Gemini, web app, subscription login (owner's decisions).
+- Gemini, web app (owner's decisions).
+- Languages other than English **(call)**.
 - macOS/Linux, practice mode, saved transcripts, code signing, auto-update **(call)**.
 
 ## Anti-goals
 
 - No hiding from screen sharing, recording or proctoring tools. It is a normal, visible window.
-- No server of ours: keys, audio and project files go only to the providers the user chose.
+- No server of ours. Call audio never leaves the PC; text goes only to the provider the user chose.
 - No answers popping up during small talk.
 
 ## Approaches considered
@@ -35,21 +36,30 @@ files in an overlay. First users: the owner and friends, for testing.
 | **Electron desktop app** | Large download, unsigned-installer warning; has overlay, system audio and installer support | **Chosen (call, after owner asked for a non-web app)** |
 | Python desktop app | Hardest to package reliably for friends | Rejected |
 
-Speech: OpenAI live transcription, chosen over a separate speech company (extra key) and local
-Whisper (chunked, speed depends on the laptop). Claude's API has no documented speech-to-text, so
-an OpenAI key is always required. A Claude key is needed only for Claude answers.
+**Connecting to the AI**
+
+| | Trade-off | Outcome |
+|---|---|---|
+| API keys for everything | Clearly allowed and fastest to build, but every user pays per use | Built first, then dropped by owner over cost |
+| Driving the user's signed-in Codex or Claude Code program | No bill, but not clearly allowed for other apps | Rejected |
+| **"Continue with ChatGPT" plus on-PC speech** | No bill and officially documented for open-source local apps; still a preview, uses plan allowance, speech quality depends on a local model | **Chosen** |
+
+OpenAI documents plan usage for "open-source and locally hosted apps", so Cheetah is MIT licensed.
+That sign-in does not support transcription, so speech runs locally. Claude plans have no equivalent;
+Claude stays as an optional provider using an API key.
 
 ## How it works
 
-1. **Setup.** Enter keys (encrypted with Electron `safeStorage`; used only in the main process,
-   never logged). Pick a project folder. Show a one-time reminder to check that AI help is allowed
+1. **Setup.** "Continue with ChatGPT" opens OpenAI's own page in the browser. Tokens (and the Claude
+   key, if used) are encrypted with Electron `safeStorage`, stay in the main process, and are never
+   logged. Download the speech model once. Pick a project folder. Show a one-time reminder to check that AI help is allowed
    and that people consent to their speech being processed.
 2. **Project loading.** Read-only. Respect `.gitignore`; skip `.env*`, key/credential files,
    dependencies, build output, binaries and very large files. Send the project as one stable,
    cacheable prompt prefix, warmed before the call. Over the size cap, take README/docs first, then
    source, and list what was left out **(call)**.
-3. **Listening.** Capture computer output audio only (not the user's microphone) and stream it to
-   OpenAI's live transcription. Local voice detection finds pauses; pause length is a setting,
+3. **Listening.** Capture computer output audio only (not the user's microphone) and turn it into
+   text on the PC. Local voice detection finds pauses; pause length is a setting,
    because it needs tuning on real calls.
 4. **Question check.** See below.
 5. **Answering.** Fast model from the chosen provider, streamed: 2-4 short bullets to speak from,
