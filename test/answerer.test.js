@@ -12,7 +12,9 @@ async function* stream(events) { yield* events; }
 function fakeClient(events = [COMPLETED]) {
   const requests = [];
   const record = (params, options) => { requests.push({ params, options }); return stream(events); };
-  return { requests, messages: { stream: record, create: record }, responses: { create: record } };
+  const client = { requests, listed: 0, messages: { stream: record, create: record }, responses: { create: record } };
+  client.models = { list: async () => { client.listed++; } };
+  return client;
 }
 
 const claudeText = (text) => ({ type: 'content_block_delta', delta: { type: 'text_delta', text } });
@@ -50,18 +52,6 @@ for (const provider of ['claude', 'chatgpt']) {
       '<recent>\nHello all.\n</recent>\n<latest>\nWhy SQLite?\n</latest>');
   });
 
-  test(`${provider}: warming sends the same cached part and settings as a real question`, async () => {
-    const client = fakeClient();
-    const answerer = make(client);
-    await answerer.warm();
-    await collect(answerer.ask({ utterance: 'Why?', context: '' }));
-    const [warm, ask] = client.requests.map((request) => request.params);
-    assert.equal(systemOf[provider](warm), systemOf[provider](ask));
-    for (const key of ['model', 'thinking', 'output_config', 'reasoning']) {
-      assert.deepEqual(warm[key], ask[key], key);
-    }
-  });
-
   test(`${provider}: forcing an answer changes only the user message`, async () => {
     const client = fakeClient();
     const answerer = make(client);
@@ -89,6 +79,15 @@ for (const provider of ['claude', 'chatgpt']) {
   });
 }
 
+test('claude: warming sends the same cached part and settings as a real question', async () => {
+  const client = fakeClient();
+  const answerer = createAnswerer({ provider: 'claude', apiKey: 'test', projectText: PROJECT, client });
+  await answerer.warm();
+  await collect(answerer.ask({ utterance: 'Why?', context: '' }));
+  const [warm, ask] = client.requests.map((request) => request.params);
+  for (const key of ['model', 'system', 'thinking', 'output_config']) assert.deepEqual(warm[key], ask[key], key);
+});
+
 test('claude: only answer text is passed on, not thinking', async () => {
   const client = fakeClient([{ type: 'message_start' }, claudeThinking('hmm'), claudeText('Q: Why'), claudeText('?')]);
   const answerer = createAnswerer({ provider: 'claude', apiKey: 'test', projectText: PROJECT, client });
@@ -103,17 +102,24 @@ test('chatgpt: only answer text is passed on', async () => {
   assert.equal(await collect(chatgpt(client).ask(question)), 'Q: Why?');
 });
 
-test('chatgpt: requests follow the rules for plan use', async () => {
+test('chatgpt: warming opens the connection without using the plan', async () => {
   const client = fakeClient();
   await chatgpt(client).warm();
+  assert.deepEqual(client.requests, []);
+  assert.equal(client.listed, 1);
+});
+
+test('chatgpt: requests follow the rules for plan use', async () => {
+  const client = fakeClient();
   await collect(chatgpt(client).ask(question));
-  const banned = ['max_output_tokens', 'temperature', 'top_p', 'metadata', 'user', 'truncation', 'previous_response_id', 'prompt_cache_retention'];
+  const banned = ['max_output_tokens', 'temperature', 'top_p', 'metadata', 'user', 'truncation', 'previous_response_id', 'prompt_cache_retention', 'prompt_cache_options'];
   for (const { params } of client.requests) {
     assert.equal(params.store, false);
     assert.equal(params.stream, true);
     assert.equal(params.model, 'gpt-6-luna');
     assert.deepEqual(banned.filter((key) => key in params), []);
     assert.ok(params.input.every((item) => item.role !== 'system'));
+    assert.ok(!JSON.stringify(params.input).includes('prompt_cache_breakpoint'), 'rejected with HTTP 400 on plan sign-in');
   }
 });
 

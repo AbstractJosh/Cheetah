@@ -68,6 +68,16 @@ test('current() reads unfinished speech without ending it', async () => {
   assert.deepEqual(finals, ['heard 7']);
 });
 
+test('words already recognised are not recognised again', async () => {
+  const { transcriber, pending, finals, speak } = setup();
+  speak(7);
+  transcriber.commit('Why SQLite?');
+  await settle();
+  assert.equal(pending.length, 0);
+  assert.deepEqual(finals, ['Why SQLite?']);
+  assert.equal(await transcriber.current(), '');
+});
+
 test('current() is empty when nobody is speaking', async () => {
   const { transcriber, pending } = setup();
   assert.equal(await transcriber.current(), '');

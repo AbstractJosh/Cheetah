@@ -22,7 +22,7 @@ function createEngine({ answerer, now = Date.now, onQuestion, onText, onDone, on
     return history.filter((other) => other !== entry && other.endedAt >= since).map((other) => other.text).join('\n');
   }
 
-  async function answer({ utterance, context, force = false, pausedAt = null }) {
+  async function answer({ utterance, context, force = false, pausedAt = null, silence }) {
     const id = nextId++;
     const controller = new AbortController();
     const { signal } = controller;
@@ -37,6 +37,7 @@ function createEngine({ answerer, now = Date.now, onQuestion, onText, onDone, on
       if (timed) return;
       timed = true;
       onTiming({
+        silence,
         pauseToFinal: askedAt - pausedAt,
         finalToFirstToken: firstTokenAt - askedAt,
         finalToFirstBullet: now() - askedAt,
@@ -87,14 +88,14 @@ function createEngine({ answerer, now = Date.now, onQuestion, onText, onDone, on
       speech = { startedAt, continues: segment !== null && startedAt - segment.pausedAt <= CONTINUE_MS };
     },
 
-    pause() {
-      segment = { ...speech, pausedAt: now() };
+    pause(silence) {
+      segment = { ...speech, pausedAt: now(), silence };
     },
 
     final(rawText) {
       const text = rawText.trim();
       if (!text) return;
-      const { startedAt, continues, pausedAt } = segment ?? { ...speech, pausedAt: now() };
+      const { startedAt, continues, pausedAt, silence } = segment ?? { ...speech, pausedAt: now() };
       let entry = history.at(-1);
       if (continues && entry && startedAt - entry.startedAt <= MAX_UTTERANCE_MS) {
         entry.text += ` ${text}`;
@@ -106,7 +107,7 @@ function createEngine({ answerer, now = Date.now, onQuestion, onText, onDone, on
         history.push(entry);
         while (history.length > 1 && history[0].endedAt < now() - CONTEXT_MS) history.shift();
       }
-      answer({ utterance: entry.text, context: contextBefore(entry), pausedAt });
+      answer({ utterance: entry.text, context: contextBefore(entry), pausedAt, silence });
     },
 
     force(partialText) {

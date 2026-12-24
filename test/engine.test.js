@@ -216,11 +216,11 @@ test('timings are reported without any words that were said', async () => {
     onTiming: (timing) => timings.push(timing),
   });
   engine.speechStart();
-  engine.pause();
+  engine.pause(500);
   time += 200;
   engine.final('Why SQLite?');
   for (let i = 0; i < 5; i++) await settle();
-  assert.deepEqual(timings, [{ pauseToFinal: 200, finalToFirstToken: 300, finalToFirstBullet: 350 }]);
+  assert.deepEqual(timings, [{ silence: 500, pauseToFinal: 200, finalToFirstToken: 300, finalToFirstBullet: 350 }]);
 });
 
 test('a long chat with short gaps does not grow into one endless question', async () => {

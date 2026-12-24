@@ -82,3 +82,28 @@ test('someone talking without a break is split without losing any audio', () => 
   const heardMs = audio.length / 2 / (RATE / 1000);
   assert.ok(heardMs >= 60_500 && heardMs <= 60_900, `heard ${heardMs} ms of 60 s speech plus 500 ms pause and lead-in`);
 });
+
+test('a lull is announced once, before the pause, and again after more speech', () => {
+  const events = [];
+  const detector = createPauseDetector({
+    lullMs: 200, onStart: () => events.push('start'), onAudio() {}, onLull: () => events.push('lull'), onPause: (ms) => events.push(`pause ${ms}`),
+  });
+  const all = Buffer.concat([tone(400), silence(300), tone(400), silence(600)]);
+  for (let at = 0; at < all.length; at += 640) detector.push(all.subarray(at, at + 640));
+  assert.deepEqual(events, ['start', 'lull', 'lull', 'pause 500']);
+});
+
+test('finishing early ends the speech during a lull, but not while someone is talking', () => {
+  const events = [];
+  const detector = createPauseDetector({
+    lullMs: 200, onStart: () => events.push('start'), onAudio() {}, onPause: (ms) => events.push(`pause ${ms}`),
+  });
+  const feed = (buf) => { for (let at = 0; at < buf.length; at += 640) detector.push(buf.subarray(at, at + 640)); };
+  detector.finish(); // nobody spoke yet
+  feed(tone(400));
+  detector.finish(); // still talking
+  feed(silence(240));
+  detector.finish();
+  feed(silence(600));
+  assert.deepEqual(events, ['start', 'pause 240']);
+});

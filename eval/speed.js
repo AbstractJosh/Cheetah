@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { app } = require('electron');
+const { setTimeout: delay } = require('node:timers/promises');
+const { app, net } = require('electron');
 const { openAccount } = require('../src/account');
 const { createAnswerer } = require('../src/answerer');
 const { createSession } = require('../src/session');
@@ -48,7 +49,7 @@ function speak() {
 }
 
 function projectText() {
-  const files = ['docs/superpowers/specs', 'docs/superpowers/plans', 'src', 'ui']
+  const files = ['docs/superpowers/specs', 'src']
     .flatMap((dir) => fs.readdirSync(path.join(ROOT, dir)).map((name) => `${dir}/${name}`));
   return files.map((file) => `=== ${file} ===\n${fs.readFileSync(path.join(ROOT, file), 'utf8')}`).join('\n');
 }
@@ -57,49 +58,54 @@ const median = (values) => [...values].sort((a, b) => a - b)[Math.floor((values.
 
 async function measure({ provider, clips, recognize, ...options }) {
   const usage = [];
-  const answerer = createAnswerer({ provider, ...options, onUsage: (use) => usage.push(use) });
+  const answerer = createAnswerer({ provider, ...options, fetch: (...args) => net.fetch(...args), onUsage: (use) => usage.push(use) });
   await answerer.warm();
   usage.length = 0;
   const timings = [];
   const problems = [];
-  let settled = () => {};
-  const session = createSession({
-    recognize,
-    answerer,
-    silenceMs: SILENCE_MS,
-    onQuestion() {},
-    onText() {},
-    onDone: () => settled(),
-    onError: (message) => { problems.push(message); settled(); },
-    onTiming: (timing) => timings.push(timing),
-  });
+  let answered = 0;
 
-  const quiet = Buffer.alloc(CHUNK_BYTES);
-  let clip = quiet;
-  let at = 0;
-  let next = performance.now();
-  // Feeds audio at the speed it would really arrive.
-  const feed = setInterval(() => {
-    for (; next <= performance.now(); next += 20) {
-      const chunk = clip.subarray(at, at + CHUNK_BYTES);
-      at += CHUNK_BYTES;
-      session.audio(chunk.length === CHUNK_BYTES ? chunk : quiet);
-    }
-  }, 5);
+  async function playRound(startDelay) {
+    let settled = () => {};
+    const session = createSession({
+      recognize,
+      answerer,
+      silenceMs: SILENCE_MS,
+      onQuestion() {},
+      onText() {},
+      onDone: () => settled(true),
+      onError: (message) => { problems.push(message); settled(false); },
+      onTiming: (timing) => timings.push(timing),
+    });
 
-  for (let round = 0; round < ROUNDS; round++) {
+    const quiet = Buffer.alloc(CHUNK_BYTES);
+    let clip = quiet;
+    let at = 0;
+    let next = performance.now();
+    // Feeds audio at the speed it would really arrive.
+    const feed = setInterval(() => {
+      for (; next <= performance.now(); next += 20) {
+        const chunk = clip.subarray(at, at + CHUNK_BYTES);
+        at += CHUNK_BYTES;
+        session.audio(chunk.length === CHUNK_BYTES ? chunk : quiet);
+      }
+    }, 5);
+
+    await delay(startDelay);
     for (const question of clips) {
-      const answered = new Promise((resolve) => { settled = resolve; });
+      const done = new Promise((resolve) => { settled = resolve; });
       clip = question;
       at = 0;
-      const limit = question.length / 32 + 8000;
-      await Promise.race([answered, new Promise((resolve) => setTimeout(resolve, limit))]);
-      await new Promise((resolve) => setTimeout(resolve, 2200)); // long enough to count as a new question
+      if (await Promise.race([done, delay(question.length / 32 + 8000, false)])) answered++;
+      await delay(2200); // long enough to count as a new question
     }
+    clearInterval(feed);
+    session.close();
   }
-  clearInterval(feed);
-  session.close();
-  return { provider, timings, problems, usage };
+
+  // Side by side but out of step, to finish within a minute.
+  await Promise.all(Array.from({ length: ROUNDS }, (_, round) => playRound(round * 2500)));
+  return { provider, timings, problems, usage, answered };
 }
 
 async function main() {
@@ -122,22 +128,22 @@ async function main() {
 
   const asked = clips.length * ROUNDS;
   console.log(`ChatGPT model: ${model}. Project text: ${shared.projectText.length} characters. Pause setting: ${SILENCE_MS} ms.\n`);
-  console.log('| Provider | Answered | Median | Slowest | Transcript after pause | First token | First bullet |');
-  console.log('|---|---|---|---|---|---|---|');
+  console.log('| Provider | Answered | Median | Slowest | Waited for silence | Transcript | First word | First bullet |');
+  console.log('|---|---|---|---|---|---|---|---|');
   results.forEach((result, i) => {
     const { provider } = runs[i];
-    if (result.status === 'rejected') return console.log(`| ${provider} | failed: ${result.reason.message} | | | | | |`);
-    const { timings } = result.value;
-    if (!timings.length) return console.log(`| ${provider} | 0 of ${asked} | | | | | |`);
-    const total = timings.map((t) => SILENCE_MS + t.pauseToFinal + t.finalToFirstBullet);
+    if (result.status === 'rejected') return console.log(`| ${provider} | failed: ${result.reason.message} | | | | | | |`);
+    const { timings, answered } = result.value;
+    if (!timings.length) return console.log(`| ${provider} | 0 of ${asked} | | | | | | |`);
+    const total = timings.map((t) => t.silence + t.pauseToFinal + t.finalToFirstBullet);
     const mid = (key) => `${median(timings.map((t) => t[key]))} ms`;
-    console.log(`| ${provider} | ${timings.length} of ${asked} | ${median(total)} ms | ${Math.max(...total)} ms `
-      + `| ${mid('pauseToFinal')} | ${mid('finalToFirstToken')} | ${mid('finalToFirstBullet')} |`);
+    console.log(`| ${provider} | ${answered} of ${asked} | ${median(total)} ms | ${Math.max(...total)} ms `
+      + `| ${mid('silence')} | ${mid('pauseToFinal')} | ${mid('finalToFirstToken')} | ${mid('finalToFirstBullet')} |`);
   });
   for (const { value } of results) {
     if (!value?.usage.length) continue;
     const mid = (key) => median(value.usage.map((use) => use[key]));
-    console.log(`\n${value.provider}: each question reads ${mid('input')} tokens, ${mid('cached')} of them from cache, and writes ${mid('output')}.`);
+    console.log(`\n${value.provider}: each question reads ${mid('input')} tokens, ${mid('cached')} of them from cache, and writes ${mid('output')}. ${value.usage.length} requests for ${asked} questions.`);
   }
   for (const result of results) {
     if (result.value?.problems.length) console.log(`\n${result.value.provider} problems: ${[...new Set(result.value.problems)].join('; ')}`);

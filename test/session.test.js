@@ -13,6 +13,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 function setup(words) {
   const seen = [];
   const asks = [];
+  const timings = [];
   const session = createSession({
     recognize: async () => words.shift(),
     answerer: { async* ask(request) { asks.push(request); yield 'Q: Why SQLite?\n- one user'; } },
@@ -20,9 +21,10 @@ function setup(words) {
     onText: (id, text) => seen.push(text),
     onDone: () => seen.push('done'),
     onError: (message) => seen.push(message),
+    onTiming: (timing) => timings.push(timing),
   });
   const hear = (loud, ms) => { for (let at = 0; at < ms; at += 20) session.audio(chunk(loud)); };
-  return { session, seen, asks, hear };
+  return { session, seen, asks, hear, timings };
 }
 
 test('call audio goes in and an answer comes out', async () => {
@@ -51,4 +53,28 @@ test('finished words are not counted twice by answer now', async () => {
   session.force();
   await settle();
   assert.equal(asks.at(-1).utterance, 'Why SQLite?');
+});
+
+test('a sentence that ends as a question is asked without waiting for the full pause', async () => {
+  const { hear, asks, timings } = setup(['Why SQLite?']);
+  hear(true, 600);
+  hear(false, 220);
+  await settle();
+  assert.equal(asks[0]?.utterance, 'Why SQLite?');
+  assert.equal(timings[0].silence, 220);
+  hear(false, 600);
+  await settle();
+  assert.equal(asks.length, 1, 'the rest of the pause does not ask again');
+});
+
+test('an unfinished sentence still waits for the full pause', async () => {
+  const { hear, asks } = setup(['Why did you pick', 'Why did you pick SQLite over Postgres?']);
+  hear(true, 600);
+  hear(false, 220);
+  await settle();
+  assert.equal(asks.length, 0);
+  hear(true, 600);
+  hear(false, 220);
+  await settle();
+  assert.deepEqual(asks.map((ask) => ask.utterance), ['Why did you pick SQLite over Postgres?']);
 });

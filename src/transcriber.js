@@ -50,9 +50,10 @@ function createTranscriber({ recognize, onFinal, onError }) {
   return {
     append(buf) { speech.push(buf); },
 
-    commit() {
+    // `knownText` (or a promise of it) is what current() already returned for this speech.
+    commit(knownText) {
       if (!speech.length) return;
-      const result = transcribe(speech);
+      const result = knownText === undefined ? transcribe(speech) : queue.then(() => knownText);
       speech = [];
       queue = result.then(
         (text) => { if (!closed) onFinal(text); },

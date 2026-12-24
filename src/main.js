@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, desktopCapturer, ipcMain, session } = require('electron');
+const { app, BrowserWindow, desktopCapturer, ipcMain, net, session } = require('electron');
 const { openAccount } = require('./account');
 const { createAnswerer } = require('./answerer');
 const { createSession } = require('./session');
@@ -8,6 +8,8 @@ const { loadRecognizer, MODEL_DIR } = require('./transcriber');
 
 const ROOT = path.join(__dirname, '..');
 const SILENCE_MS = 500;
+// Chromium's network code keeps connections open between questions and honours the system proxy.
+const chromiumFetch = (...args) => net.fetch(...args);
 
 const account = openAccount();
 let overlay;
@@ -43,7 +45,7 @@ async function startCall() {
   if (!account.chatgpt.signedIn()) await account.chatgpt.signIn();
   const docs = path.join(ROOT, 'docs', 'superpowers', 'specs');
   const projectText = fs.readdirSync(docs).map((name) => fs.readFileSync(path.join(docs, name), 'utf8')).join('\n');
-  const answerer = createAnswerer({ provider: 'chatgpt', apiKey: account.chatgpt.token, model: await account.chatgpt.model(), projectText });
+  const answerer = createAnswerer({ provider: 'chatgpt', apiKey: account.chatgpt.token, model: await account.chatgpt.model(), projectText, fetch: chromiumFetch });
   answerer.warm().catch((error) => toOverlay('error', error.message));
   call = createSession({
     recognize,
@@ -54,8 +56,8 @@ async function startCall() {
     onDone: () => toOverlay('done'),
     onError: (message) => toOverlay('error', message),
     onTiming: (t) => console.log(
-      `speech end -> first bullet ${SILENCE_MS + t.pauseToFinal + t.finalToFirstBullet} ms`
-      + ` (pause ${SILENCE_MS}, transcript ${t.pauseToFinal}, first token ${t.finalToFirstToken}, first bullet ${t.finalToFirstBullet})`,
+      `speech end -> first bullet ${t.silence + t.pauseToFinal + t.finalToFirstBullet} ms`
+      + ` (silence ${t.silence}, transcript ${t.pauseToFinal}, first token ${t.finalToFirstToken}, first bullet ${t.finalToFirstBullet})`,
     ),
   });
   toOverlay('status', 'ready');

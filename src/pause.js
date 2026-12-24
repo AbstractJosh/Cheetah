@@ -16,7 +16,9 @@ function rms(buf) {
 }
 
 // ponytail: energy threshold, swap for a trained voice detector if music or noise triggers it
-function createPauseDetector({ silenceMs = 500, prerollMs = 300, maxSpeechMs = 25_000, onStart, onAudio, onPause }) {
+function createPauseDetector({ 
+  silenceMs = 500, lullMs = 200, prerollMs = 300, maxSpeechMs = 25_000, onStart, onAudio, onLull = () => {}, onPause,
+}) {
   let speaking = false;
   let loudMs = 0;
   let quietMs = 0;
@@ -26,6 +28,12 @@ function createPauseDetector({ silenceMs = 500, prerollMs = 300, maxSpeechMs = 2
   let levelsMs = 0;
   let recent = []; // audio kept from just before speech is confirmed
   let recentMs = 0;
+
+  function end() {
+    speaking = false;
+    loudMs = 0;
+    onPause(quietMs);
+  }
 
   return {
     push(buf) {
@@ -39,14 +47,12 @@ function createPauseDetector({ silenceMs = 500, prerollMs = 300, maxSpeechMs = 2
 
       if (speaking) {
         onAudio(buf);
+        const before = quietMs;
         quietMs = loud ? 0 : quietMs + ms;
         speechMs += ms;
         // Someone who never pauses is split, so recognising their speech stays quick.
-        if (quietMs >= silenceMs || speechMs >= maxSpeechMs) {
-          speaking = false;
-          loudMs = 0;
-          onPause();
-        }
+        if (quietMs >= silenceMs || speechMs >= maxSpeechMs) end();
+        else if (before < lullMs && quietMs >= lullMs) onLull();
         return;
       }
 
@@ -65,6 +71,11 @@ function createPauseDetector({ silenceMs = 500, prerollMs = 300, maxSpeechMs = 2
         recent = [];
         recentMs = 0;
       }
+    },
+
+    // Ends the speech without waiting for the full pause, unless someone started talking again.
+    finish() {
+      if (speaking && quietMs >= lullMs) end();
     },
   };
 }

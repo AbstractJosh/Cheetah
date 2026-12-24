@@ -11,8 +11,9 @@ If unsure, treat it as not a question.
 
 If it is not a question for the presenter, reply with exactly: SKIP
 Otherwise reply with:
-Q: <the question, restated in under 12 words>
-- 2 to 4 bullets, each under 15 words, that the presenter can speak from
+Q: <what it is about, in 2 to 5 words>
+- first bullet: the direct answer in under 8 words
+- then 1 to 3 bullets, each under 15 words, that the presenter can speak from
 - end with the most relevant file:line references
 
 Use only facts from the project. If it does not cover the question, say so in one bullet.
@@ -50,7 +51,9 @@ function userMessage({ utterance, context, force }) {
   return force ? `${message}\n${FORCE}` : message;
 }
 
-function claude({ apiKey, baseURL, system, onUsage = () => {}, client = new Anthropic({ apiKey, baseURL, ...CLIENT_OPTIONS }) }) {
+function claude({
+  apiKey, baseURL, fetch, system, onUsage = () => {}, client = new Anthropic({ apiKey, baseURL, fetch, ...CLIENT_OPTIONS }),
+}) {
   const base = {
     model: 'claude-haiku-5-5',
     thinking: { type: 'disabled' },
@@ -81,15 +84,12 @@ function claude({ apiKey, baseURL, system, onUsage = () => {}, client = new Anth
 
 // Uses the person's own ChatGPT plan. `apiKey` is a function that returns a current access token.
 function chatgpt({
-  apiKey, model, baseURL = 'https://api.openai.com/v1', system, now = Date.now, onUsage = () => {},
-  client = new OpenAI({ apiKey, baseURL, organization: null, project: null, ...CLIENT_OPTIONS }),
+  apiKey, model, baseURL = 'https://api.openai.com/v1', fetch, system, now = Date.now, onUsage = () => {},
+  client = new OpenAI({ apiKey, baseURL, fetch, organization: null, project: null, ...CLIENT_OPTIONS }),
 }) {
   const base = { model, reasoning: { effort: 'none' }, store: false, stream: true };
-  // Explicit mode caches the project only, not every sentence someone says.
-  const project = {
-    role: 'developer',
-    content: [{ type: 'input_text', text: system, prompt_cache_breakpoint: { mode: 'explicit' } }],
-  };
+  // Plan sign-in rejects every prompt-cache setting (HTTP 400, checked 2026-12-25).
+  const project = { role: 'developer', content: system };
   let limitedUntil = 0;
 
   async function* run(body, options) {
@@ -112,8 +112,7 @@ function chatgpt({
 
   return {
     async warm() {
-      const events = run({ input: [project, { role: 'user', content: 'warmup' }], prompt_cache_options: { mode: 'explicit', prewarm: true } });
-      while (!(await events.next()).done);
+      await client.models.list(); // opens the connection without using the plan
     },
     async* ask({ signal, ...question }) {
       if (!question.force && now() < limitedUntil) {
@@ -121,10 +120,7 @@ function chatgpt({
         return;
       }
       try {
-        yield* run({
-          input: [project, { role: 'user', content: userMessage(question) }],
-          prompt_cache_options: { mode: 'explicit' },
-        }, { signal });
+        yield* run({ input: [project, { role: 'user', content: userMessage(question) }] }, { signal });
       } catch (error) {
         if (error.code === PLAN_LIMIT) limitedUntil = now() + LIMIT_PAUSE_MS;
         throw error;
