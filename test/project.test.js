@@ -32,6 +32,7 @@ test('secrets, dependencies and build output are never read', async (t) => {
     'appsettings.json', 'appsettings.Production.json', 'terraform.tfstate.backup', 'prod.tfvars.json', 'service_account.json',
     'serviceAccountKey.json', 'my-firebase-adminsdk-1.json', 'token.json', 'cert.p8', 'kubeconfig', 'wp-config.php', '.git/config', '.aws/config',
     'node_modules/a/index.js', 'web/node_modules/b/index.js', 'dist/app.js', 'build/app.js', '__pycache__/x.py', 'package-lock.json', 'yarn.lock',
+    'lib/jquery.min.js', 'site.min.css', 'app.js.map',
   ];
   const root = folder(t, { 'index.js': 'ok', ...Object.fromEntries(hidden.map((name) => [name, secret])) });
   const project = await loadProject(root);

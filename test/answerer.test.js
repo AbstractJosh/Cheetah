@@ -258,3 +258,60 @@ test('a pasted Claude key is checked without using any credit', async () => {
   const offline = async () => { throw new TypeError('net::ERR_INTERNET_DISCONNECTED'); };
   await assert.rejects(checkClaudeKey({ apiKey: 'good', fetch: offline }), { message: 'No connection to Claude' });
 });
+
+const PARTS = [
+  { type: 'text', text: 'Write notes' },
+  { type: 'image', name: 'a.png', mime: 'image/png', data: 'AAAA' },
+  { type: 'document', name: 'b.pdf', mime: 'application/pdf', data: 'BBBB' },
+];
+
+test('chatgpt: files are sent for notes in the form the plan sign-in accepts', async () => {
+  const client = fakeClient([chatgptText('It is '), chatgptText('a diagram'), COMPLETED]);
+  const answerer = createAnswerer({ provider: 'chatgpt', apiKey: 'test', model: 'gpt-6-luna', fast: true, projectText: PROJECT, client });
+  const { signal } = new AbortController();
+  assert.equal(await answerer.read(PARTS, signal), 'It is a diagram');
+  const [{ params, options }] = client.requests;
+  assert.deepEqual(params.input, [{ role: 'user', content: [
+    { type: 'input_text', text: 'Write notes' },
+    { type: 'input_image', image_url: 'data:image/png;base64,AAAA', detail: 'auto' },
+    { type: 'input_file', filename: 'b.pdf', file_data: 'data:application/pdf;base64,BBBB' },
+  ] }]);
+  assert.equal(params.store, false);
+  assert.equal(params.reasoning.effort, 'low');
+  assert.equal(params.service_tier, undefined, 'reading ahead never pays for priority');
+  assert.equal(options.signal, signal);
+  assert.ok(options.timeout >= 60_000, 'a long document takes longer than a live answer');
+});
+
+test('claude: files are sent for notes, except Office files', async () => {
+  const client = fakeClient([claudeThinking('hmm'), claudeText('Notes'), { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: {} }]);
+  const answerer = createAnswerer({ provider: 'claude', apiKey: 'test', projectText: PROJECT, client });
+  assert.equal(await answerer.read(PARTS), 'Notes');
+  assert.deepEqual(client.requests[0].params.messages, [{ role: 'user', content: [
+    { type: 'text', text: 'Write notes' },
+    { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } },
+    { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'BBBB' } },
+  ] }]);
+  const word = { type: 'document', name: 'c.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: 'CC' };
+  await assert.rejects(answerer.read([word]), { message: 'Claude keys cannot read Office files', onlyThis: true });
+  assert.equal(client.requests.length, 1);
+});
+
+test('errors say whether they concern one file or everything', async () => {
+  for (const [provider, status, code, onlyThis] of [
+    ['chatgpt', 400, 'invalid_file', true], ['chatgpt', 413, null, true], ['chatgpt', 403, null, undefined], ['chatgpt', 429, null, undefined],
+    ['chatgpt', 429, 'subscription_sharing_usage_limit_exceeded', undefined], ['claude', 400, null, true], ['claude', 401, null, undefined],
+  ]) {
+    const error = provider === 'claude' ? { type: 'error', error: { type: 'x', message: 'x' } } : { error: { message: 'x', code } };
+    const fetch = async () => Response.json(error, { status, headers: { 'x-should-retry': 'false' } });
+    const answerer = createAnswerer({ provider, apiKey: 'test', model: 'm', projectText: PROJECT, fetch });
+    await assert.rejects(answerer.read([PARTS[0]]), (thrown) => { assert.equal(thrown.onlyThis, onlyThis, `${provider} ${status} ${code}: ${thrown.message}`); return true; });
+  }
+});
+
+test('notes cut off or refused by the AI only cost that file', async () => {
+  const cut = fakeClient([chatgptText('It is'), { type: 'response.incomplete' }]);
+  await assert.rejects(chatgpt(cut).read([PARTS[0]]), { onlyThis: true });
+  const refused = fakeClient([claudeText('I'), { type: 'message_delta', delta: { stop_reason: 'refusal' }, usage: {} }]);
+  await assert.rejects(createAnswerer({ provider: 'claude', apiKey: 'test', projectText: PROJECT, client: refused }).read([PARTS[0]]), { onlyThis: true });
+});

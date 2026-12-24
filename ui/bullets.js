@@ -1,17 +1,23 @@
 // Splits the AI's text into bullets to speak from and the file references under them.
-const REFERENCE = /[\w./\\-]+\.\w+:\d[\d\s,-]*/g;
+// file.js:10-20, report.pdf p. 4, slides.pptx slide 3, diagram.png
+const REFERENCE = /[\w./\\-]+\.\w+(?::|,? (?:pp?\.?|pages?|slides?|lines?) ?)\d[\d\s,–-]*|[\w./\\-]+\.(?:pdf|docx?|pptx?|xlsx?|png|jpe?g|webp|gif)\b/g;
+
+// The references in a line that holds nothing else, or an empty list.
+function onlyReferences(line) {
+  const bare = line.replaceAll('`', '');
+  const found = bare.match(REFERENCE) ?? [];
+  const rest = bare.replace(REFERENCE, '').replace(/^(relevant |file )?references?:?/i, '');
+  return /\w/.test(rest) ? [] : found.map((item) => item.replace(/[\s,]+$/, ''));
+}
 
 function readAnswer(text) {
   const bullets = [];
   for (const line of text.split('\n').map((part) => part.trim())) {
     if (/^-(\s|$)/.test(line)) bullets.push(line.slice(1).trim());
-    else if (line && bullets.length) bullets[bullets.length - 1] += ` ${line}`;
+    else if (line && bullets.length && !onlyReferences(line).length) bullets[bullets.length - 1] += ` ${line}`;
     else if (line) bullets.push(line);
   }
-  const last = (bullets.at(-1) ?? '').replaceAll('`', '');
-  const found = last.match(REFERENCE) ?? [];
-  const rest = last.replace(REFERENCE, '').replace(/^(relevant |file )?references?:?/i, '');
-  const references = found.length && !/\w/.test(rest) ? found.map((item) => item.replace(/[\s,]+$/, '')) : [];
+  const references = onlyReferences(bullets.at(-1) ?? '');
   if (references.length) bullets.pop();
   return { bullets: bullets.filter(Boolean), references };
 }

@@ -17,7 +17,7 @@ const NEVER = ignore().add([
   '*credentials*.json', 'client_secret*.json', '*service*account*.json', '*firebase-adminsdk*.json', 'token.json', 'kubeconfig*',
   'local.settings.json', 'appsettings*.json', 'wp-config.php', '*.tfvars', '*.tfvars.json', '*.tfstate', '*.tfstate.*',
   'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'poetry.lock', 'uv.lock', 'Pipfile.lock',
-  'Cargo.lock', 'composer.lock', 'Gemfile.lock', 'packages.lock.json',
+  '*.min.js', '*.min.css', '*.js.map', '*.css.map', 'Cargo.lock', 'composer.lock', 'Gemfile.lock', 'packages.lock.json',
 ]);
 const ACCESS_KEY = /\b(?:sk-[\w-]{20,}|[rs]k_live_\w{16,}|sk_test_\w{16,}|gh[pousr]_\w{30,}|github_pat_\w{30,}|AKIA[0-9A-Z]{16}|AIza[\w-]{35}|xox[abprs]-[\w-]{10,})/g;
 
@@ -67,13 +67,19 @@ async function listFiles(root, maxFiles) {
   return files.sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
 }
 
-async function readText(file) {
-  if ((await fs.stat(file)).size > MAX_FILE_BYTES) return { reason: 'too large' };
-  const data = await fs.readFile(file);
+const blankKeys = (text) => text.replace(ACCESS_KEY, '[secret removed]');
+
+// The text that may be sent, or the reason why none of it may.
+function cleanText(data) {
   if (data.includes(0)) return { reason: 'not text' };
   const text = data.toString('utf8').replace(/^\uFEFF/, '');
   if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text)) return { reason: 'contains a private key' };
-  return { text: text.replace(ACCESS_KEY, '[secret removed]') };
+  return { text: blankKeys(text) };
+}
+
+async function readText(file) {
+  if ((await fs.stat(file)).size > MAX_FILE_BYTES) return { reason: 'too large' };
+  return cleanText(await fs.readFile(file));
 }
 
 async function loadProject(root, { maxChars = 250_000, maxFiles = 20_000 } = {}) {
@@ -106,4 +112,4 @@ async function loadProject(root, { maxChars = 250_000, maxFiles = 20_000 } = {})
   return { text, included, omitted };
 }
 
-module.exports = { loadProject };
+module.exports = { blankKeys, cleanText, loadProject };

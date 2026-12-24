@@ -5,6 +5,7 @@ const { checkClaudeKey } = require('./answerer');
 const { createConnection } = require('./connection');
 const { placeOverlay } = require('./placement');
 const { createSession } = require('./session');
+const { openNotes } = require('./study');
 const { loadRecognizer, MODEL_DIR } = require('./transcriber');
 
 const UI = path.join(__dirname, '..', 'ui');
@@ -30,7 +31,13 @@ const CHANGEABLE = {
 };
 
 const { config, chatgpt } = openAccount();
-const connection = createConnection({ config, chatgpt, fetch: chromiumFetch, onProjectChange: () => toSetup('refresh') });
+const connection = createConnection({
+  config,
+  chatgpt,
+  fetch: chromiumFetch,
+  cache: openNotes(path.join(app.getPath('userData'), 'notes.json')),
+  onProjectChange: () => toSetup('refresh'),
+});
 let setup;
 let overlay = null;
 let call = null;
@@ -55,14 +62,15 @@ function toSetup(name) {
 
 function setupState() {
   const { bounds, ...settings } = config.get();
-  const { content, loading, problem } = connection.project();
+  const { content, loading, problem, study } = connection.project();
   return {
     ...settings,
     signedIn: chatgpt().signedIn(),
     email: chatgpt().email(),
     hasClaudeKey: Boolean(config.getSecret('claudeKey')),
     ready: connection.ready(),
-    project: content && { files: content.included.length, characters: content.text.length, omitted: content.omitted },
+    project: content && { files: content.included.length, characters: content.text.length, noted: content.noted.length, omitted: content.omitted },
+    study,
     projectLoading: loading,
     projectProblem: problem,
     inCall: overlay !== null,
@@ -89,11 +97,13 @@ handle('change', (name, value) => {
   overlay?.setOpacity(config.get().opacity);
   call?.setSilence(config.get().silenceMs);
   showProvider();
+  if (name === 'provider') connection.study(); // the other AI may read what this one could not
 });
 handle('sign-in', async () => {
   await chatgpt().signIn();
   config.set({ provider: 'chatgpt' });
   showProvider();
+  connection.study();
   setup.show();
 });
 handle('cancel-sign-in', () => chatgpt().cancelSignIn());
@@ -109,7 +119,10 @@ handle('claude-key', async (key) => {
   config.setSecret('claudeKey', value || null);
   config.set({ provider: value ? 'claude' : 'chatgpt' });
   showProvider();
+  connection.study();
 });
+handle('study', () => { connection.study(); });
+handle('skip-study', () => connection.skipStudy());
 handle('choose-folder', async () => {
   const { canceled, filePaths: [dir] } = await dialog.showOpenDialog(setup, { title: 'Choose your project folder', properties: ['openDirectory'] });
   if (canceled) return;

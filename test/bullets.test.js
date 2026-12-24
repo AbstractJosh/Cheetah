@@ -13,6 +13,8 @@ test('the ways the AI really writes references are understood', () => {
     ['`pause.js:19-20,48-55`; `session.js:12-28`', ['pause.js:19-20,48-55', 'session.js:12-28']],
     ['Relevant references: `main.js:18-30`, `main.js:37-39`', ['main.js:18-30', 'main.js:37-39']],
     ['2026-12-25-cheetah-design.md:51-65; main.js:41-48', ['2026-12-25-cheetah-design.md:51-65', 'main.js:41-48']],
+    ['`docs/report.pdf p. 4`, `slides.pptx slide 12`, `docs/flow.png`', ['docs/report.pdf p. 4', 'slides.pptx slide 12', 'docs/flow.png']],
+    ['data/gauges.csv, lines 1–4947; docs/report.pdf p. 2', ['data/gauges.csv, lines 1–4947', 'docs/report.pdf p. 2']],
     ['`chatgpt.js:71-76, 136-140, 164-181`', ['chatgpt.js:71-76, 136-140, 164-181']],
   ]) assert.deepEqual(readAnswer(`- Yes.\n- ${line}`), { bullets: ['Yes.'], references }, line);
 });
@@ -26,4 +28,10 @@ test('half-written answers read sensibly while they arrive', () => {
   assert.deepEqual(readAnswer('-').bullets, []);
   assert.deepEqual(readAnswer('- Encry').bullets, ['Encry']);
   assert.deepEqual(readAnswer('- One\n  continued\n- Two').bullets, ['One continued', 'Two']);
+});
+
+test('references on a line of their own are set apart even without a dash', () => {
+  assert.deepEqual(readAnswer('- Mean error is 0.14 m.\n\ndocs/report.pdf p. 2; docs/report.pdf p. 1\n'), {
+    bullets: ['Mean error is 0.14 m.'], references: ['docs/report.pdf p. 2', 'docs/report.pdf p. 1'],
+  });
 });

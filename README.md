@@ -37,27 +37,41 @@ API key.
   the call is playing through a different device than your default Windows output.
 - If it answers too early or too late, change **Wait after someone stops talking** in the settings.
 
+## Big files, documents and pictures
+
+Small text files go to the AI in full with every question, up to 250,000 characters in total. When you open a folder, the AI also reads
+what does not fit there, once, and writes a cheat sheet for itself: big text files, PDFs, Word, PowerPoint, Excel and pictures.
+
+- You can start a call while it reads, or press **Skip**. The notes are used as soon as they are ready.
+- Notes stay on your PC (`%APPDATA%\Cheetah\notes.json`), so a file is only read again when it changes.
+- It reads at most 40 pieces per folder. A piece is one document, one picture, or about 200,000 characters of text. Text files over
+  2 MB are sampled in four places instead of read whole.
+- Video, audio and zip files are only known to it by name. With a Claude key, so are Word, PowerPoint and Excel files.
+
 ## What is sent where
 
 | What | Where it goes |
 |---|---|
 | Call audio | Nowhere. Speech becomes text on your PC and the audio is not saved |
 | Text of what was said (the last remark plus about a minute before it) | OpenAI, or Anthropic if you use a Claude key |
-| Text of your project files | The same, after nearly every pause in the conversation |
+| Text of your small project files, and the AI's notes on the others | The same, after nearly every pause in the conversation |
+| Big text files, documents and pictures in your project | The same, once, when you open the folder and again when they change |
 | Your sign-in or Claude key | Stored encrypted on your PC, sent only to OpenAI or Anthropic |
 
 Cheetah has no server and collects nothing. It never changes your project files.
 
 It skips files whose names suggest secrets (`.env`, keys, credentials, passwords and anything starting with a dot),
-whatever the `.gitignore` files inside the folder you choose list, dependencies, build output, and files over 200 KB. Well-known kinds of access keys inside
-other files are blanked out. It cannot recognise every secret, so do not point it at a folder that has passwords in ordinary files.
+whatever the `.gitignore` files inside the folder you choose list, dependencies and build output. Well-known kinds of access keys inside
+other text files are blanked out. It cannot recognise every secret, and it cannot blank anything out of documents or pictures, so do not
+point it at a folder that has passwords in ordinary files.
 
 ## Your ChatGPT plan
 
 - OpenAI lists Go, Plus, Pro and Business plans for use in other apps. On Business, an admin has to allow it.
   We have not confirmed whether Free works.
 - Nearly every pause in the conversation uses one request, and each request reads your whole project (up to 250,000
-  characters). A smaller folder uses less of your plan. Check
+  characters, plus up to 60,000 of notes). A smaller folder uses less of your plan. Making notes on 1 MB of text costs roughly as much
+  as four questions about a full-size project. Check
   [your usage](https://chatgpt.com/settings/usage) after a practice call, before you rely on it.
 - **Faster answers** is quicker but uses about 2.5 times as much of your plan.
 

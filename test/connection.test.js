@@ -9,7 +9,8 @@ function setup() {
   const secrets = { claudeKey: null };
   const made = [];
   const folders = {}; // dir -> { promise, resolve, reject }
-  const state = { signedIn: true, renews: true, renewals: 0, models: [], fail: [] };
+  const state = { signedIn: true, renews: true, renewals: 0, models: [], fail: [], changes: 0 };
+  const studies = []; // { options, resolve, reject }
   const connection = createConnection({
     config: { get: () => ({ ...settings }), getSecret: (name) => secrets[name] },
     chatgpt: () => ({
@@ -18,16 +19,18 @@ function setup() {
       model: () => (state.models.length ? state.models.shift() : Promise.resolve('m')),
       renew: async () => { state.renewals++; if (!state.renews) state.signedIn = false; return state.renews; },
     }),
+    onProjectChange: () => { state.changes++; },
+    makeNotes: (options) => { const study = { options, ...Promise.withResolvers() }; studies.push(study); return study.promise; },
     load: (dir) => (folders[dir] = Promise.withResolvers()).promise,
     create: (options) => {
       made.push(options);
       const attempt = () => { const error = state.fail.shift(); if (error) throw error; };
-      return { warm: async () => attempt(), async* ask() { attempt(); yield `${options.provider}:${options.apiKey}:${options.projectText}:${options.fast ?? ''}`; } };
+      return { warm: async () => attempt(), read: async (parts) => { attempt(); return `${options.provider} read ${parts}`; }, async* ask() { attempt(); yield `${options.provider}:${options.apiKey}:${options.projectText}:${options.fast ?? ''}`; } };
     },
   });
   const ask = async () => { let text = ''; for await (const part of connection.ask({})) text += part; return text; };
   const open = async (dir, text = dir) => { const done = connection.openProject(dir); folders[dir].resolve({ text, included: [], omitted: [] }); await done; };
-  return { connection, settings, secrets, made, folders, state, ask, open };
+  return { connection, settings, secrets, made, folders, state, studies, ask, open };
 }
 
 test('questions go to the AI, plan and folder chosen right now', async () => {
@@ -123,4 +126,74 @@ test('a failed connection attempt is tried again next time', async () => {
   state.models.push(Promise.reject(new Error('No connection to ChatGPT')));
   await assert.rejects(ask(), { message: 'No connection to ChatGPT' });
   assert.match(await ask(), /^chatgpt/);
+});
+
+const NOTES = { notes: '+notes', noted: ['b.pdf'], omitted: [], problem: null, unfinished: false };
+
+test('opening a folder has the left-out files read, and the notes join the next question', async () => {
+  const { connection, folders, studies, state, ask } = setup();
+  const opening = connection.openProject('A');
+  folders.A.resolve({ text: 'A', included: ['a.js'], omitted: [{ path: 'b.pdf', reason: 'not text' }] });
+  await opening;
+  const [{ options, resolve }] = studies;
+  assert.equal(options.root, 'A');
+  assert.deepEqual(options.omitted, [{ path: 'b.pdf', reason: 'not text' }]);
+  const before = state.changes;
+  options.onProgress(2, 5);
+  assert.deepEqual([connection.project().study.reading, connection.project().study.done, connection.project().study.total], [true, 2, 5]);
+  assert.ok(state.changes > before);
+  assert.match(await ask(), /:A:/, 'a call can go on meanwhile');
+  assert.equal(await options.read('parts'), 'chatgpt read parts');
+  resolve(NOTES);
+  await new Promise(setImmediate);
+  assert.equal(connection.project().study.reading, false);
+  assert.deepEqual(connection.project().content.noted, ['b.pdf']);
+  assert.match(await ask(), /:A\+notes:/);
+});
+
+test('reading waits for a sign-in, and never runs twice at once', async () => {
+  const { connection, state, studies, open } = setup();
+  state.signedIn = false;
+  await open('A');
+  assert.equal(studies.length, 0);
+  state.signedIn = true;
+  connection.study();
+  connection.study();
+  assert.equal(studies.length, 1);
+});
+
+test('choosing another folder stops the reading and drops its notes', async () => {
+  const { studies, open, ask } = setup();
+  await open('A');
+  await open('B');
+  assert.equal(studies[0].options.signal.aborted, true);
+  assert.equal(studies[1].options.signal.aborted, false);
+  studies[0].resolve(NOTES);
+  await new Promise(setImmediate);
+  assert.match(await ask(), /:B:/);
+});
+
+test('skipping, then reading the rest, keeps the original files as the starting point', async () => {
+  const { connection, studies, open, ask } = setup();
+  await open('A');
+  connection.skipStudy();
+  assert.equal(studies[0].options.signal.aborted, true);
+  studies[0].resolve({ ...NOTES, unfinished: true });
+  await new Promise(setImmediate);
+  assert.equal(connection.project().study.unfinished, true);
+  connection.study();
+  studies[1].resolve({ ...NOTES, notes: '+all' });
+  await new Promise(setImmediate);
+  assert.match(await ask(), /:A\+all:/);
+});
+
+test('a rejected sign-in while reading is renewed, and a failed reading is reported', async () => {
+  const { connection, state, studies, open } = setup();
+  await open('A');
+  state.fail.push(REJECTED);
+  assert.equal(await studies[0].options.read('parts'), 'chatgpt read parts');
+  assert.equal(state.renewals, 1);
+  studies[0].reject(new Error('Disk is full'));
+  await new Promise(setImmediate);
+  assert.deepEqual([connection.project().study.reading, connection.project().study.problem], [false, 'Disk is full']);
 });

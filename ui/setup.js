@@ -1,5 +1,5 @@
 const el = (id) => document.getElementById(id);
-const plural = (count, word) => `${count.toLocaleString('en')} ${word}${count === 1 ? '' : 's'}`;
+const plural = (count, one, many = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
 
 let page = null; // 'chatgpt' or 'claude' while connecting an account; otherwise the state decides
 let signInAttempt = 0;
@@ -11,6 +11,14 @@ function nextStep(state) {
   if (!state.project) return 'Choose your project folder first';
   if (!state.consented) return 'Last step: tick the box';
   return '';
+}
+
+// What to say about the AI's notes on big files, documents and pictures, and what the button next to it does.
+function studyLine({ study, project }) {
+  if (study.reading) return [study.total ? `Making notes on big files and documents, ${study.done} of ${study.total}` : 'Looking for big files and documents', 'Skip', 'skip-study'];
+  const noted = project?.noted ? `Notes made on ${plural(project.noted, 'big file or document', 'big files and documents')}` : '';
+  if (study.problem) return [study.problem, 'Read the rest', 'study'];
+  return [noted || (study.unfinished ? 'Big files and documents were skipped' : ''), study.unfinished ? 'Read the rest' : '', 'study'];
 }
 
 function show(state) {
@@ -41,7 +49,14 @@ function show(state) {
   el('choose-folder').textContent = state.projectDir ? 'Change' : 'Choose folder';
   el('project-problem').textContent = state.projectProblem ?? '';
   el('project-problem').hidden = !state.projectProblem;
-  const omitted = state.project?.omitted ?? [];
+  const [studyText, button, action] = studyLine(state);
+  el('study').hidden = !studyText;
+  el('study-text').textContent = studyText;
+  el('study-text').classList.toggle('problem', Boolean(state.study.problem));
+  el('study-button').textContent = button;
+  el('study-button').hidden = !button;
+  el('study-button').dataset.action = action;
+  const omitted = state.study.reading ? [] : state.project?.omitted ?? [];
   el('left-out').hidden = !omitted.length;
   el('left-out-title').textContent = `${plural(omitted.length, 'file')} left out`;
   el('omitted').replaceChildren(...omitted.map(({ path, reason }) => {
@@ -127,6 +142,7 @@ el('opacity').addEventListener('input', showSliders);
 el('opacity').addEventListener('change', change('opacity', (input) => Number(input.value)));
 for (const input of document.querySelectorAll('[name="provider"]')) input.addEventListener('change', change('provider', () => input.value));
 el('choose-folder').addEventListener('click', () => run('choose-folder'));
+el('study-button').addEventListener('click', (event) => run(event.target.dataset.action));
 el('start').addEventListener('click', () => run('start'));
 
 cheetah.on('refresh', () => run('state')); // a project folder started or finished loading

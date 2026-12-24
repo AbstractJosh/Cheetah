@@ -1,26 +1,62 @@
 const { createAnswerer } = require('./answerer');
 const { loadProject } = require('./project');
+const { studyFiles } = require('./study');
 
 const SIGN_IN_REJECTED = 'subscription_sharing_invalid_user';
 
 // The AI, plan and project folder the user has chosen right now. Every question looks them up again,
 // so a change takes effect at once and nothing is ever sent to a choice the user has left.
-function createConnection({ config, chatgpt, fetch, load = loadProject, create = createAnswerer, onProjectChange = () => {} }) {
-  let project = { loading: false, problem: null, content: null }; // content: { text, included, omitted }
+function createConnection({
+  config, chatgpt, fetch, cache, load = loadProject, makeNotes = studyFiles, create = createAnswerer, onProjectChange = () => {},
+}) {
+  const NOT_STUDIED = { reading: false, done: 0, total: 0, problem: null, unfinished: false };
+  // content: { text, included, omitted, noted }. `text` ends with the AI's notes once they are ready.
+  let project = { loading: false, problem: null, content: null, study: NOT_STUDIED };
   let builtFor = [];
   let building = null;
 
   async function openProject(dir) {
-    const mine = { loading: true, problem: null, content: null };
+    project.skip?.abort();
+    const mine = { dir, loading: true, problem: null, content: null, study: NOT_STUDIED };
     project = mine;
     onProjectChange();
     try {
-      mine.content = await load(dir);
+      mine.loaded = await load(dir);
+      mine.content = { ...mine.loaded, noted: [] };
     } catch (error) {
       mine.problem = error.message;
     }
     mine.loading = false;
-    if (project === mine) onProjectChange(); // otherwise another folder was picked meanwhile
+    if (project !== mine) return; // another folder was picked meanwhile
+    onProjectChange();
+    study();
+  }
+
+  // Has the AI make notes on the files that could not be included. Free when nothing changed since last time.
+  async function study() {
+    const mine = project;
+    if (!mine.content || mine.study.reading || missing()) return;
+    const report = (change) => {
+      mine.study = { ...mine.study, ...change };
+      if (project === mine) onProjectChange();
+    };
+    mine.skip = new AbortController();
+    report({ ...NOT_STUDIED, reading: true });
+    try {
+      const { notes, noted, omitted, problem, unfinished } = await makeNotes({
+        root: mine.dir,
+        omitted: mine.loaded.omitted,
+        read: (parts, signal) => withRenewal(async () => (await current()).read(parts, signal)),
+        cache,
+        signal: mine.skip.signal,
+        onProgress: (done, total) => report({ done, total }),
+      });
+      mine.content = { ...mine.loaded, text: mine.loaded.text + notes, noted, omitted };
+      report({ reading: false, problem, unfinished });
+      if (project === mine && !missing()) current().catch(() => {}); // ready before the next question
+    } catch (error) {
+      report({ reading: false, problem: error.message, unfinished: true });
+    }
   }
 
   function missing() {
@@ -51,21 +87,23 @@ function createConnection({ config, chatgpt, fetch, load = loadProject, create =
   }
 
   const renewed = async (error) => error.code === SIGN_IN_REJECTED && chatgpt().renew();
+  async function withRenewal(attempt) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!(await renewed(error))) throw error;
+      return attempt();
+    }
+  }
 
   return {
     openProject,
     project: () => project,
     ready: () => missing() === null,
 
-    async warm() {
-      const attempt = async () => (await current()).warm();
-      try {
-        await attempt();
-      } catch (error) {
-        if (!(await renewed(error))) throw error;
-        await attempt();
-      }
-    },
+    study,
+    skipStudy: () => project.skip?.abort(),
+    warm: () => withRenewal(async () => (await current()).warm()),
 
     async* ask(question) {
       let started = false;
