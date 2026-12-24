@@ -107,7 +107,8 @@ function createEngine({ answerer, now = Date.now, onQuestion, onText, onDone, on
         history.push(entry);
         while (history.length > 1 && history[0].endedAt < now() - CONTEXT_MS) history.shift();
       }
-      answer({ utterance: entry.text, context: contextBefore(entry), pausedAt, silence });
+      const tiny = entry.text.split(/\s+/).length < 3 && !entry.text.endsWith('?');
+      if (!tiny) answer({ utterance: entry.text, context: contextBefore(entry), pausedAt, silence });
     },
 
     force(partialText) {

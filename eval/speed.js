@@ -9,9 +9,9 @@ const { app, net } = require('electron');
 const { openAccount } = require('../src/account');
 const { createAnswerer } = require('../src/answerer');
 const { createSession } = require('../src/session');
+const { ownProject } = require('./own-project');
 const { loadRecognizer, MODEL_DIR } = require('../src/transcriber');
 
-const ROOT = path.join(__dirname, '..');
 const SILENCE_MS = 500;
 const ROUNDS = 2;
 const CHUNK_BYTES = 640; // 20 ms
@@ -46,12 +46,6 @@ function speak() {
   });
   fs.rmSync(dir, { recursive: true });
   return clips;
-}
-
-function projectText() {
-  const files = ['docs/superpowers/specs', 'src']
-    .flatMap((dir) => fs.readdirSync(path.join(ROOT, dir)).map((name) => `${dir}/${name}`));
-  return files.map((file) => `=== ${file} ===\n${fs.readFileSync(path.join(ROOT, file), 'utf8')}`).join('\n');
 }
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
@@ -116,7 +110,7 @@ async function main() {
     await chatgpt.signIn();
   }
   const recognize = await loadRecognizer(MODEL_DIR);
-  const shared = { clips: speak(), recognize, projectText: projectText() };
+  const shared = { clips: speak(), recognize, projectText: await ownProject() };
   const model = await chatgpt.model();
   const claudeKey = config.getSecret('claudeKey');
   const runs = [

@@ -181,7 +181,7 @@ test('forcing before anyone spoke explains why nothing happens', async () => {
 
 test('a forced request the AI still skips says so', async () => {
   const { say, reply, engine, shown } = setup();
-  await say('Hmm.');
+  await say('We had a long week.');
   await reply(0, 'SKIP');
   engine.force('');
   await settle();
@@ -191,9 +191,9 @@ test('a forced request the AI still skips says so', async () => {
 
 test('a failed request is reported, a cancelled one is not', async () => {
   const { say, fail, shown, wait } = setup();
-  await say('Why did');
+  await say('Why did you');
   wait(500);
-  await say('you pick SQLite?');
+  await say('pick SQLite?');
   for (let i = 0; i < 5; i++) await settle();
   assert.deepEqual(shown, []);
   await fail(1, 'Rate limited');
@@ -261,4 +261,25 @@ test('stopping cancels everything still running', async () => {
   await say('How do you test it?');
   engine.stop();
   assert.deepEqual(asks.map((ask) => ask.signal.aborted), [true, true]);
+});
+
+test('tiny remarks are not worth a request, unless they are questions or build up to one', async () => {
+  const { say, asks, wait, engine } = setup();
+  await say('Okay, cool.');
+  wait(5000);
+  await say('Yeah.');
+  assert.equal(asks.length, 0);
+  wait(5000);
+  await say('Why?');
+  assert.equal(asks.length, 1);
+  assert.equal(asks[0].context, 'Okay, cool.\nYeah.');
+  wait(5000);
+  await say('So why');
+  await say('did you pick it');
+  assert.equal(asks.length, 2);
+  assert.equal(asks[1].utterance, 'So why did you pick it');
+  wait(5000);
+  await say('Go on.');
+  engine.force('');
+  assert.equal(asks.length, 3, 'asking on purpose always works');
 });

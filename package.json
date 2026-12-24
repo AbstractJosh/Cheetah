@@ -7,7 +7,8 @@
     "start": "electron .",
     "test": "node --test",
     "model": "node scripts/get-model.js",
-    "speed": "electron eval/speed.js"
+    "speed": "electron eval/speed.js",
+    "questions": "electron eval/questions.js"
   },
   "author": "AbstractJosh",
   "license": "MIT",
