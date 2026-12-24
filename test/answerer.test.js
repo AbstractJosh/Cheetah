@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { once } = require('node:events');
-const { createAnswerer } = require('../src/answerer');
+const { checkClaudeKey, createAnswerer } = require('../src/answerer');
 
 const PROJECT = '=== README.md ===\n1|Uses SQLite.';
 
@@ -243,4 +243,18 @@ test('claude: environment variables cannot redirect the key or the text', async 
   await assert.rejects(collect(createAnswerer({ provider: 'claude', apiKey: 'test', projectText: PROJECT, fetch }).ask(question)));
   assert.equal(reached, false);
   assert.ok(asked.startsWith('https://api.anthropic.com/'), asked);
+});
+
+test('a pasted Claude key is checked without using any credit', async () => {
+  const asked = [];
+  const reply = (status, body) => async (url, init) => {
+    asked.push([init.method.toUpperCase(), new URL(url).pathname, new Headers(init.headers).get('authorization') ?? new Headers(init.headers).get('x-api-key')]);
+    return Response.json(body, { status });
+  };
+  await checkClaudeKey({ apiKey: 'good', fetch: reply(200, { data: [], has_more: false }) });
+  assert.deepEqual(asked, [['GET', '/v1/models', 'Bearer good']]);
+  const refusal = { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } };
+  await assert.rejects(checkClaudeKey({ apiKey: 'bad', fetch: reply(401, refusal) }), { message: 'Claude rejected the API key' });
+  const offline = async () => { throw new TypeError('net::ERR_INTERNET_DISCONNECTED'); };
+  await assert.rejects(checkClaudeKey({ apiKey: 'good', fetch: offline }), { message: 'No connection to Claude' });
 });

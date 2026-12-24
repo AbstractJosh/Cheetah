@@ -115,7 +115,7 @@ test('first sign-in registers Cheetah and saves the sign-in', async (t) => {
   assert.equal(chatgpt.signedIn(), true);
   assert.equal(chatgpt.email(), 'friend@example.com');
   assert.equal(await chatgpt.token(), 'access-1');
-  assert.match(state.page, /go back to Cheetah/);
+  assert.match(state.page, /Go back to Cheetah/);
 });
 
 test('signing in again reuses the same registration', async (t) => {
@@ -231,10 +231,36 @@ test('an abandoned sign-in stops waiting', async (t) => {
   await assert.rejects(fetch(new URL(address).searchParams.get('redirect_uri')));
 });
 
+test('leaving the sign-in page stops waiting at once', async (t) => {
+  const { base } = await fakeOpenAI(t);
+  let address;
+  const opened = Promise.withResolvers();
+  const chatgpt = createChatGPT({
+    load: () => null, save() {}, issuer: base, api: base, openExternal: async (url) => { address = url; opened.resolve(); },
+  });
+  chatgpt.cancelSignIn(); // nothing to stop yet
+  const signingIn = assert.rejects(chatgpt.signIn(), /was stopped/);
+  await opened.promise;
+  chatgpt.cancelSignIn();
+  await signingIn;
+  await assert.rejects(fetch(new URL(address).searchParams.get('redirect_uri')));
+});
+
+test('the page shown in the browser says what to do next', async (t) => {
+  const good = await setup(t);
+  await good.chatgpt.signIn();
+  assert.match(good.state.page, /<svg/);
+  assert.match(good.state.page, /Go back to Cheetah/);
+  const bad = await setup(t, { callback: { error: 'access_denied<script>', code: undefined } });
+  await assert.rejects(bad.chatgpt.signIn());
+  assert.match(bad.state.page, /not connected/);
+  assert.ok(!bad.state.page.includes('<script'), 'nothing from the address ends up in the page');
+});
+
 test('clicking sign in twice keeps only the newest attempt', async (t) => {
   const { base } = await fakeOpenAI(t);
   const chatgpt = createChatGPT({ load: () => null, save() {}, issuer: base, api: base, signInTimeoutMs: 200, openExternal: async () => {} });
-  const first = assert.rejects(chatgpt.signIn(), /started again/);
+  const first = assert.rejects(chatgpt.signIn(), /was stopped/);
   const second = assert.rejects(chatgpt.signIn(), /timed out/);
   await Promise.all([first, second]);
 });

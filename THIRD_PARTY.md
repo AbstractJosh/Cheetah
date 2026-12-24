@@ -5,5 +5,6 @@
 - **Speech engine:** [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), Apache License 2.0, which includes ONNX Runtime, MIT License.
 - **App framework:** [Electron](https://www.electronjs.org), MIT License.
 - **Libraries:** `openai` and `@anthropic-ai/sdk` (Apache License 2.0), `ignore` (MIT License).
+- **Typeface:** [Instrument Sans](https://github.com/Instrument/instrument-sans), SIL Open Font License 1.1. The licence is in `ui/fonts/LICENSE.txt`.
 - **Icons:** the settings and close icons are drawn after [Lucide](https://lucide.dev), ISC License.
 - **Design guide:** the screens were designed with [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky, CC BY 4.0.

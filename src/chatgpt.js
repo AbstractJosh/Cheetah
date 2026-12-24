@@ -1,7 +1,9 @@
 // "Continue with ChatGPT": lets answers use the person's own ChatGPT plan.
 // Follows https://developers.openai.com/siwc/token-sharing-open-source
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const http = require('node:http');
+const path = require('node:path');
 
 const RESOURCE = 'https://api.openai.com/v1';
 const PLAN_SCOPE = 'chatgpt.tokens.use.direct';
@@ -21,9 +23,18 @@ const FASTEST_FIRST = ['gpt-6-luna', 'gpt-6.1-terra'];
 const random = () => crypto.randomBytes(32).toString('base64url');
 const MISMATCH = 'The reply from ChatGPT did not match this sign-in. Try again';
 
-function page(message) {
-  return `<!doctype html><meta charset="utf-8"><title>Cheetah</title>
-<body style="font:18px system-ui;max-width:32em;margin:20vh auto;padding:0 1em"><p>${message}</p></body>`;
+const MARK = fs.readFileSync(path.join(__dirname, '..', 'ui', 'mark.svg'), 'utf8');
+
+// What the browser shows after OpenAI's page. Never put anything from the address in here.
+function page(title, message) {
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Cheetah</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: start; padding: 32px; box-sizing: border-box; background: #0b0b0c; color: #a8a7a3; font: 18px/28px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  svg { width: 160px; height: 97px; }
+  h1 { margin: 16px 0 8px; color: #f4f2ee; font: 600 40px/46px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.02em; }
+  p { margin: 0; }
+</style>
+<body>${MARK}<h1>${title}</h1><p>${message}</p></body></html>`;
 }
 
 async function listen(server) {
@@ -74,7 +85,7 @@ function createChatGPT({
     const server = http.createServer();
     const reply = new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('The sign-in timed out. Try again')), signInTimeoutMs);
-      cancelSignIn = () => reject(new Error('The sign-in was started again'));
+      cancelSignIn = () => reject(new Error('The sign-in was stopped'));
       server.on('request', (incoming, response) => {
         const url = new URL(incoming.url, 'http://127.0.0.1');
         if (url.pathname !== CALLBACK_PATH) {
@@ -84,7 +95,9 @@ function createChatGPT({
         const values = Object.fromEntries(url.searchParams);
         const good = values.state === parameters.state && !values.error;
         response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', connection: 'close' });
-        response.end(page(good ? 'Almost done. You can close this tab and go back to Cheetah.' : 'That did not work. Close this tab and go back to Cheetah.'));
+        response.end(good
+          ? page('Go back to Cheetah', 'It is finishing the sign-in. You can close this tab.')
+          : page('Cheetah is not connected', 'Close this tab and try again in Cheetah.'));
         response.on('close', () => { clearTimeout(timer); resolve(values); });
       });
       server.once('close', () => clearTimeout(timer));
@@ -229,7 +242,9 @@ function createChatGPT({
     return FASTEST_FIRST.find((slug) => slugs.includes(slug)) ?? slugs[0];
   }
 
-  return { signIn, signOut, renew, token, model, signedIn: () => Boolean(record.refreshToken), email: () => record.email ?? null };
+  return {
+    signIn, cancelSignIn: () => cancelSignIn(), signOut, renew, token, model, signedIn: () => Boolean(record.refreshToken), email: () => record.email ?? null,
+  };
 }
 
 module.exports = { createChatGPT };

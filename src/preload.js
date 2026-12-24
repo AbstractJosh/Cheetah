@@ -1,11 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const SETUP_ACTIONS = ['state', 'change', 'sign-in', 'sign-out', 'claude-key', 'choose-folder', 'start'];
+const SETUP_ACTIONS = ['state', 'change', 'sign-in', 'cancel-sign-in', 'sign-out', 'claude-key', 'choose-folder', 'start'];
 
 contextBridge.exposeInMainWorld('cheetah', {
   // Setup screen: each action resolves with the new state.
   run: (action, ...args) => (SETUP_ACTIONS.includes(action) ? ipcRenderer.invoke(action, ...args) : Promise.reject(new Error('Unknown action'))),
-  openUsage: () => ipcRenderer.send('open-usage'),
+  openPage: (name) => ipcRenderer.send('open-page', name),
 
   on: (name, handler) => ipcRenderer.on(`event:${name}`, (event, ...args) => handler(...args)),
 

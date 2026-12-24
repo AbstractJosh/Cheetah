@@ -93,7 +93,7 @@ cheetah.on('problem', (message) => {
 el('now').addEventListener('click', cheetah.answerNow);
 el('setup').addEventListener('click', cheetah.openSetup);
 el('close').addEventListener('click', cheetah.close);
-el('usage').addEventListener('click', cheetah.openUsage);
+el('usage').addEventListener('click', () => cheetah.openPage('usage'));
 
 let loudest = 0;
 function hear({ data }) {

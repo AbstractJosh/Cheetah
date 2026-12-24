@@ -2,90 +2,124 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'">
   <title>Cheetah</title>
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="setup">
-  <main>
-    <div class="brand">
-      <svg class="spots" viewBox="0 0 20 16" aria-hidden="true">
-        <path d="M1.2 11.4c-.5-2 .9-3.9 2.9-3.9s3.3 1.5 2.9 3.500-1.700 3-3.200 2.9-2.200-.9-2.600-2.500z"/><path d="M6.9 4.3c-.2-1.9 1.200-3.3 3-3.200s3.200 1.3 3 3.200-1.500 3-3 2.9-2.800-1-3-2.9z"/><path d="M13 11.200c-.3-2 1.100-3.600 3-3.600s3.100 1.600 2.800 3.500-1.400 2.9-2.9 2.800-2.600-1-2.9-2.700z"/>
-      </svg>
-      Cheetah
+<body class="setup" data-view="loading">
+  <div class="scene" aria-hidden="true"><div class="sun"></div><img class="cat" src="cat.svg" alt=""></div>
+  <header class="brand"><img src="mark.svg" alt="" width="46" height="28">Cheetah</header>
+
+  <main id="welcome" class="landing">
+    <h1>They ask about your project, you see the answer</h1>
+    <p class="lead">Cheetah listens to your online interview and finds the answer in your own files</p>
+    <div class="actions">
+      <button id="sign-in" class="primary large" type="button">Continue with ChatGPT</button>
+      <button id="to-claude" class="large" type="button">Use Claude</button>
     </div>
-    <h1>Hears questions about your project and shows you what to say</h1>
-
-    <section aria-labelledby="ai-title">
-      <h2 id="ai-title">Who answers</h2>
-      <div id="plan-notice" class="notice" hidden>
-        <p>You're using your ChatGPT plan</p>
-        <button id="plan-notice-ok" type="button">Got it</button>
-      </div>
-      <div id="signed-out">
-        <button id="sign-in" type="button">Continue with ChatGPT</button>
-        <p id="sign-in-note" class="note">Opens OpenAI's page in your browser. Cheetah never sees your password</p>
-      </div>
-      <div id="signed-in" class="row" hidden>
-        <div><p>Using ChatGPT plan</p><p id="email" class="note path"></p></div>
-        <div class="links">
-          <button id="usage" class="link" type="button">Manage usage</button>
-          <button id="sign-out" class="link" type="button">Sign out</button>
-        </div>
-      </div>
-      <div id="fast-row" class="row" hidden>
-        <label class="check"><input id="fast" type="checkbox"><span>Faster answers<br><span class="note">Uses about 2.5x more of your plan</span></span></label>
-      </div>
-      <details id="claude">
-        <summary>Use a Claude API key</summary>
-        <form id="claude-form" class="row">
-          <input id="claude-key" type="password" autocomplete="off" spellcheck="false" aria-label="Claude API key" placeholder="sk-ant-">
-          <button type="submit">Save</button>
-        </form>
-        <div id="claude-saved" class="row" hidden>
-          <p>Key saved, encrypted on this PC</p>
-          <button id="claude-remove" class="link" type="button">Remove</button>
-        </div>
-        <p class="note">Claude bills this key for each question. A Claude subscription alone does not work here</p>
-      </details>
-      <fieldset id="choose-provider" hidden>
-        <legend class="note">Answer with</legend>
-        <label class="check"><input type="radio" name="provider" value="chatgpt">ChatGPT</label>
-        <label class="check"><input type="radio" name="provider" value="claude">Claude</label>
-      </fieldset>
-    </section>
-
-    <section aria-labelledby="project-title">
-      <h2 id="project-title">Your project</h2>
-      <div class="row">
-        <div><p id="folder" class="path">No folder chosen</p><p id="files" class="note"></p></div>
-        <button id="choose-folder" type="button">Choose folder</button>
-      </div>
-      <p id="project-problem" class="problem" role="alert" hidden></p>
-      <details id="left-out" hidden>
-        <summary id="left-out-title"></summary>
-        <ul id="omitted" class="omitted"></ul>
-      </details>
-      <p class="note">The text of these files goes to the AI after nearly every pause in the call. Files named like passwords or keys are left out, but check for secrets inside ordinary files</p>
-    </section>
-
-    <section aria-labelledby="call-title">
-      <h2 id="call-title">During the call</h2>
-      <div class="slider">
-        <label for="silence">Wait after someone stops talking</label><output id="silence-value" for="silence"></output>
-        <input id="silence" type="range" min="300" max="1500" step="100">
-      </div>
-      <div class="slider">
-        <label for="opacity">Overlay opacity</label><output id="opacity-value" for="opacity"></output>
-        <input id="opacity" type="range" min="0.4" max="1" step="0.05">
-      </div>
-      <p class="note spaced">If a question is missed, press <kbd>Ctrl</kbd> <kbd>Space</kbd> to answer the last thing said. The overlay is an ordinary window, so people see it if you share your whole screen</p>
-    </section>
-
-    <section>
-      <label class="check"><input id="consented" type="checkbox"><span>I've checked that AI help is allowed in this interview, and that people on the call agree to their speech being processed.</span></label>
-    </section>
+    <p id="welcome-problem" class="problem" role="alert"></p>
   </main>
+
+  <main id="chatgpt" class="landing">
+    <h1>Approve Cheetah in your browser</h1>
+    <p class="lead">OpenAI's page has opened there. Sign in, allow Cheetah to use your plan, then come back here. Cheetah never sees your password.</p>
+    <div class="actions">
+      <button id="sign-in-again" class="large" type="button">Open the page again</button>
+      <button id="chatgpt-back" class="link" type="button">Back</button>
+    </div>
+  </main>
+
+  <main id="claude" class="landing">
+    <div>
+      <h1>Use the API credits in your Claude plan</h1>
+      <p class="lead">Max, Ultra and Team plans include monthly API credits. Claim them once, and Cheetah can spend them.</p>
+      <p class="note">Anthropic does not let other apps sign in with a Claude account, so this takes a key. On Free and Pro the key still works, but Anthropic bills what you use.</p>
+      <button id="claude-back" class="link" type="button">Back</button>
+    </div>
+    <ol class="steps">
+      <li>
+        <h2>Claim the credits</h2>
+        <p class="note">In Claude's billing settings, find API credits and link your Console organization. On Free or Pro, skip this.</p>
+        <button data-open="claudeBilling" type="button">Open Claude billing</button>
+      </li>
+      <li>
+        <h2>Create a key</h2>
+        <p class="note">In the same organization, create an API key and copy it</p>
+        <button data-open="claudeKeys" type="button">Open Claude Console</button>
+      </li>
+      <li>
+        <h2><label for="claude-key">Paste it here</label></h2>
+        <form id="claude-form" class="field">
+          <input id="claude-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-">
+          <button id="claude-save" class="primary" type="submit">Connect</button>
+        </form>
+        <p id="claude-status" class="note" role="status">Stored encrypted on this PC</p>
+      </li>
+    </ol>
+  </main>
+
+  <main id="setup" class="settings">
+    <div>
+      <section aria-labelledby="ai-title">
+        <h2 id="ai-title">Who answers</h2>
+        <div id="plan-notice" class="notice" hidden>
+          <p>You're using your ChatGPT plan</p>
+          <button id="plan-notice-ok" type="button">Got it</button>
+        </div>
+        <div class="row">
+          <label class="check"><input id="use-chatgpt" type="radio" name="provider" value="chatgpt"><span><span id="chatgpt-title"></span><br><span id="email" class="note"></span></span></label>
+          <div class="links">
+            <button id="usage" class="link" data-open="usage" type="button">Manage usage</button>
+            <button id="sign-out" class="link" type="button">Sign out</button>
+            <button id="add-chatgpt" class="link" type="button">Continue with ChatGPT</button>
+          </div>
+        </div>
+        <div class="row">
+          <label class="check"><input id="use-claude" type="radio" name="provider" value="claude"><span>Claude<br><span id="claude-note" class="note"></span></span></label>
+          <div class="links">
+            <button id="claude-remove" class="link" type="button">Remove key</button>
+            <button id="add-claude" class="link" type="button">Set up</button>
+          </div>
+        </div>
+        <label id="fast-row" class="check"><input id="fast" type="checkbox"><span>Faster answers<br><span class="note">Uses about 2.5x more of your plan</span></span></label>
+      </section>
+
+      <section aria-labelledby="project-title">
+        <h2 id="project-title">Your project</h2>
+        <div class="row">
+          <div><p id="folder" class="path">No folder chosen</p><p id="files" class="note"></p></div>
+          <button id="choose-folder" type="button">Choose folder</button>
+        </div>
+        <p id="project-problem" class="problem" role="alert" hidden></p>
+        <details id="left-out" hidden>
+          <summary id="left-out-title"></summary>
+          <ul id="omitted" class="omitted"></ul>
+        </details>
+        <p class="note">The text of these files goes to the AI after nearly every pause in the call. Files named like passwords or keys are left out, but check for secrets inside ordinary files.</p>
+      </section>
+    </div>
+
+    <div>
+      <section aria-labelledby="call-title">
+        <h2 id="call-title">During the call</h2>
+        <div class="slider">
+          <label for="silence">Wait after someone stops talking</label><output id="silence-value" for="silence"></output>
+          <input id="silence" type="range" min="300" max="1500" step="100">
+        </div>
+        <div class="slider">
+          <label for="opacity">Overlay opacity</label><output id="opacity-value" for="opacity"></output>
+          <input id="opacity" type="range" min="0.4" max="1" step="0.05">
+        </div>
+        <p class="note">If a question is missed, press <kbd>Ctrl</kbd> <kbd>Space</kbd> to answer the last thing said. The overlay is an ordinary window, so people see it if you share your whole screen.</p>
+      </section>
+
+      <section aria-labelledby="before-title">
+        <h2 id="before-title">Before you start</h2>
+        <label class="check"><input id="consented" type="checkbox"><span>I've checked that AI help is allowed in this interview, and that people on the call agree to their speech being processed.</span></label>
+      </section>
+    </div>
+  </main>
+
   <footer>
     <p id="next" role="status"></p>
     <button id="start" class="primary" type="button">Start listening</button>

@@ -1,25 +1,38 @@
 const el = (id) => document.getElementById(id);
 const plural = (count, word) => `${count.toLocaleString('en')} ${word}${count === 1 ? '' : 's'}`;
 
+let page = null; // 'chatgpt' or 'claude' while connecting an account; otherwise the state decides
+let signInAttempt = 0;
+let last = null; // the latest state
+
 function nextStep(state) {
-  if (!state.ready) return state.provider === 'claude' ? 'Add your Claude key first' : 'Sign in with ChatGPT first';
+  if (!state.ready) return state.provider === 'claude' ? 'Set up Claude first' : 'Continue with ChatGPT first';
   if (state.projectLoading) return 'Reading your project folder';
   if (!state.project) return 'Choose your project folder first';
-  if (!state.consented) return 'Last step: tick the box at the bottom';
+  if (!state.consented) return 'Last step: tick the box';
   return '';
 }
 
 function show(state) {
-  el('signed-out').hidden = state.signedIn;
-  el('signed-in').hidden = !state.signedIn;
-  el('email').textContent = state.email ?? '';
+  last = state;
+  const connected = state.signedIn || state.hasClaudeKey;
+  document.body.dataset.view = page ?? (connected ? 'setup' : 'welcome');
+  el('welcome-problem').textContent = state.problem ?? '';
+
   el('plan-notice').hidden = !state.signedIn || state.planNoticeSeen;
+  document.querySelector(`[name="provider"][value="${state.provider}"]`).checked = true;
+  el('use-chatgpt').disabled = !state.signedIn;
+  el('chatgpt-title').textContent = state.signedIn && state.provider === 'chatgpt' ? 'Using ChatGPT plan' : 'ChatGPT';
+  el('email').textContent = state.signedIn ? state.email ?? '' : 'Not connected';
+  el('usage').hidden = !state.signedIn;
+  el('sign-out').hidden = !state.signedIn;
+  el('add-chatgpt').hidden = state.signedIn;
+  el('use-claude').disabled = !state.hasClaudeKey;
+  el('claude-note').textContent = state.hasClaudeKey ? 'Key saved, encrypted on this PC' : 'Not connected';
+  el('claude-remove').hidden = !state.hasClaudeKey;
+  el('add-claude').hidden = state.hasClaudeKey;
   el('fast-row').hidden = !state.signedIn || state.provider !== 'chatgpt';
   el('fast').checked = state.fast;
-  el('claude-form').hidden = state.hasClaudeKey;
-  el('claude-saved').hidden = !state.hasClaudeKey;
-  el('choose-provider').hidden = !(state.signedIn && state.hasClaudeKey);
-  document.querySelector(`[name="provider"][value="${state.provider}"]`).checked = true;
 
   el('folder').textContent = state.projectDir ?? 'No folder chosen';
   el('folder').title = state.projectDir ?? '';
@@ -54,19 +67,57 @@ function showSliders() {
   el('opacity-value').textContent = `${Math.round(el('opacity').value * 100)}%`;
 }
 
-let signInAttempt = 0;
+function open(next) {
+  page = next;
+  show({ ...last, problem: null });
+}
+
 const run = async (...args) => show(await cheetah.run(...args));
 const change = (name, read) => (event) => run('change', name, read(event.target));
 
-el('sign-in').addEventListener('click', () => {
-  // Clicking again starts over, for when the browser page was closed.
-  el('next').textContent = 'Approve Cheetah in your browser, then come back';
-  el('next').classList.remove('problem');
+async function signIn() {
   const attempt = ++signInAttempt;
-  cheetah.run('sign-in').then((state) => { if (attempt === signInAttempt) show(state); }); // an earlier attempt just ends quietly
+  open('chatgpt');
+  const state = await cheetah.run('sign-in');
+  if (attempt !== signInAttempt && state.problem) return; // started again or left meanwhile
+  page = null;
+  show(state);
+}
+for (const id of ['sign-in', 'sign-in-again', 'add-chatgpt']) el(id).addEventListener('click', signIn);
+el('chatgpt-back').addEventListener('click', () => {
+  signInAttempt++;
+  cheetah.run('cancel-sign-in');
+  open(null);
 });
+
+function openClaude() {
+  el('claude-status').textContent = 'Stored encrypted on this PC';
+  el('claude-status').className = 'note';
+  open('claude');
+}
+for (const id of ['to-claude', 'add-claude']) el(id).addEventListener('click', openClaude);
+el('claude-back').addEventListener('click', () => open(null));
+el('claude-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!el('claude-key').value.trim()) return;
+  el('claude-save').disabled = true;
+  el('claude-status').textContent = 'Checking the key';
+  el('claude-status').className = 'note';
+  const state = await cheetah.run('claude-key', el('claude-key').value);
+  el('claude-save').disabled = false;
+  if (state.problem) {
+    el('claude-status').textContent = state.problem;
+    el('claude-status').className = 'problem';
+    return;
+  }
+  el('claude-key').value = '';
+  page = null;
+  show(state);
+});
+el('claude-remove').addEventListener('click', () => run('claude-key', ''));
+
+for (const button of document.querySelectorAll('[data-open]')) button.addEventListener('click', () => cheetah.openPage(button.dataset.open));
 el('sign-out').addEventListener('click', () => run('sign-out'));
-el('usage').addEventListener('click', cheetah.openUsage);
 el('plan-notice-ok').addEventListener('click', () => run('change', 'planNoticeSeen', true));
 el('fast').addEventListener('change', change('fast', (input) => input.checked));
 el('consented').addEventListener('change', change('consented', (input) => input.checked));
@@ -75,13 +126,6 @@ el('silence').addEventListener('change', change('silenceMs', (input) => Number(i
 el('opacity').addEventListener('input', showSliders);
 el('opacity').addEventListener('change', change('opacity', (input) => Number(input.value)));
 for (const input of document.querySelectorAll('[name="provider"]')) input.addEventListener('change', change('provider', () => input.value));
-el('claude-form').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const key = el('claude-key').value;
-  el('claude-key').value = '';
-  if (key.trim()) run('claude-key', key);
-});
-el('claude-remove').addEventListener('click', () => run('claude-key', ''));
 el('choose-folder').addEventListener('click', () => run('choose-folder'));
 el('start').addEventListener('click', () => run('start'));
 

@@ -1,10 +1,17 @@
+<img src="assets/icon.png" alt="" width="96">
+
 # Cheetah
 
 Cheetah helps you answer questions about your own project during an online interview. It listens to the
 call, notices when someone asks you something, and shows a short answer drawn from your project files in a
 small window that stays on top.
 
-It runs on 64-bit Windows 10 and 11, understands spoken **English**, and uses your own ChatGPT plan.
+It runs on 64-bit Windows 10 and 11, understands spoken **English**, and uses your own ChatGPT plan or a Claude
+API key.
+
+![Cheetah's first screen: a white cheetah running across a gold sun](docs/welcome.png)
+
+![The window during a call, with a short answer and the files it came from](docs/overlay.png)
 
 ## Before you use it
 
@@ -18,7 +25,7 @@ It runs on 64-bit Windows 10 and 11, understands spoken **English**, and uses yo
 1. Run `Cheetah-Setup-0.1.0.exe`.
 2. Windows may say "Windows protected your PC", because the installer is not signed by a paid publisher
    certificate. Choose **More info**, then **Run anyway**, but only if you got the file from someone you trust.
-3. Press **Continue with ChatGPT** and approve Cheetah on OpenAI's page.
+3. Press **Continue with ChatGPT** and approve Cheetah on OpenAI's page, or press **Use Claude** and follow the steps.
 4. Choose your project folder, tick the box, and press **Start listening**.
 
 ## During the call
@@ -54,7 +61,15 @@ other files are blanked out. It cannot recognise every secret, so do not point i
   [your usage](https://chatgpt.com/settings/usage) after a practice call, before you rely on it.
 - **Faster answers** is quicker but uses about 2.5 times as much of your plan.
 
-You can use a Claude **API key** instead, which Anthropic bills per use. A Claude subscription alone does not work here.
+## Your Claude plan
+
+Anthropic [does not let other apps](https://code.claude.com/docs/en/legal-and-compliance) sign in with a Claude account or use
+its plan limits, so Cheetah needs an API key. **Use Claude** in the app walks you through it.
+
+- **Max, Ultra and Team** plans include
+  [monthly API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans).
+  Claim them once, link your Console organization, and a key from that organization spends them.
+- **Free and Pro** plans include none. The key still works, but Anthropic bills what you use.
 
 ## Speed
 

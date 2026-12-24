@@ -58,9 +58,13 @@ function userMessage({ utterance, context, force }) {
   return force ? `${message}\n${FORCE}` : message;
 }
 
+// Says where to connect, so ANTHROPIC_* environment variables cannot redirect the key or the text.
+function claudeClient({ apiKey, baseURL = 'https://api.anthropic.com', fetch }) {
+  return new Anthropic({ apiKey, authToken: null, baseURL, fetch, ...CLIENT_OPTIONS });
+}
+
 function claude({
-  apiKey, baseURL = 'https://api.anthropic.com', fetch, system, onUsage = () => {},
-  client = new Anthropic({ apiKey, authToken: null, baseURL, fetch, ...CLIENT_OPTIONS }),
+  apiKey, baseURL, fetch, system, onUsage = () => {}, client = claudeClient({ apiKey, baseURL, fetch }),
 }) {
   const base = {
     model: 'claude-haiku-5-5',
@@ -161,4 +165,13 @@ function createAnswerer({ provider, projectText, ...options }) {
   };
 }
 
-module.exports = { createAnswerer };
+// Listing models is free, so a mistyped key shows up when it is pasted, not during a call.
+async function checkClaudeKey({ apiKey, fetch }) {
+  try {
+    await claudeClient({ apiKey, fetch }).models.list({ limit: 1 });
+  } catch (error) {
+    throw explain(error, 'Claude');
+  }
+}
+
+module.exports = { checkClaudeKey, createAnswerer };

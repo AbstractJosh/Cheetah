@@ -1,13 +1,19 @@
 const path = require('node:path');
 const { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, net, screen, session, shell } = require('electron');
 const { openAccount } = require('./account');
+const { checkClaudeKey } = require('./answerer');
 const { createConnection } = require('./connection');
 const { placeOverlay } = require('./placement');
 const { createSession } = require('./session');
 const { loadRecognizer, MODEL_DIR } = require('./transcriber');
 
 const UI = path.join(__dirname, '..', 'ui');
-const USAGE_PAGE = 'https://chatgpt.com/settings/usage';
+// The only web pages the windows may open.
+const PAGES = {
+  usage: 'https://chatgpt.com/settings/usage',
+  claudeBilling: 'https://claude.ai/settings/billing',
+  claudeKeys: 'https://platform.claude.com/settings/keys',
+};
 const RETRY_MS = 5000;
 // Chromium's network code keeps connections open between questions and honours the system proxy.
 const chromiumFetch = (...args) => net.fetch(...args);
@@ -33,7 +39,7 @@ let quitting = false;
 function createWindow(options) {
   return new BrowserWindow({
     show: false,
-    backgroundColor: '#141415',
+    backgroundColor: '#0f0f10',
     title: 'Cheetah',
     autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
@@ -90,14 +96,16 @@ handle('sign-in', async () => {
   showProvider();
   setup.show();
 });
+handle('cancel-sign-in', () => chatgpt().cancelSignIn());
 handle('sign-out', async () => {
   const confirmed = await chatgpt().signOut();
   if (config.getSecret('claudeKey')) config.set({ provider: 'claude' });
   showProvider();
   if (!confirmed) throw new Error('Signed out on this PC, but OpenAI could not be reached. Remove Cheetah in your ChatGPT settings to be sure');
 });
-handle('claude-key', (key) => {
+handle('claude-key', async (key) => {
   const value = typeof key === 'string' ? key.trim() : '';
+  if (value) await checkClaudeKey({ apiKey: value, fetch: chromiumFetch });
   config.setSecret('claudeKey', value || null);
   config.set({ provider: value ? 'claude' : 'chatgpt' });
   showProvider();
@@ -193,7 +201,7 @@ function answerNow() {
 ipcMain.on('audio', (event, buffer) => call?.audio(Buffer.from(buffer)));
 ipcMain.on('answer-now', answerNow);
 ipcMain.on('open-setup', () => setup.show());
-ipcMain.on('open-usage', () => shell.openExternal(USAGE_PAGE));
+ipcMain.on('open-page', (event, name) => { if (Object.hasOwn(PAGES, name)) shell.openExternal(PAGES[name]); });
 ipcMain.on('close', () => app.quit());
 
 // ---- App ----
@@ -210,7 +218,7 @@ app.whenReady().then(() => {
     callback(source ? { video: source, audio: 'loopback' } : null);
   });
 
-  setup = createWindow({ width: 560, height: 800, minWidth: 440, minHeight: 480 });
+  setup = createWindow({ width: 1000, height: 720, minWidth: 720, minHeight: 520, backgroundColor: '#0b0b0c' });
   setup.on('close', (event) => {
     if (quitting || !overlay) return;
     event.preventDefault(); // the call goes on
