@@ -1,0 +1,9 @@
+# Third-party work in Cheetah
+
+- **Speech recognition model:** [Parakeet TDT 110M](https://huggingface.co/nvidia/parakeet-tdt_ctc-110m) by NVIDIA, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+  converted to ONNX and reduced to int8 by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project. Bundled unmodified from their release.
+- **Speech engine:** [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), Apache License 2.0, which includes ONNX Runtime, MIT License.
+- **App framework:** [Electron](https://www.electronjs.org), MIT License.
+- **Libraries:** `openai` and `@anthropic-ai/sdk` (Apache License 2.0), `ignore` (MIT License).
+- **Icons:** the settings and close icons are drawn after [Lucide](https://lucide.dev), ISC License.
+- **Design guide:** the screens were designed with [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky, CC BY 4.0.

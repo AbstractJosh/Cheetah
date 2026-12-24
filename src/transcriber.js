@@ -2,7 +2,9 @@ const path = require('node:path');
 
 const SAMPLE_RATE = 16000;
 const MODEL_NAME = 'sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8';
-const MODEL_DIR = path.join(__dirname, '..', 'models', MODEL_NAME);
+// The installer puts the model beside the app archive, not inside it.
+const HOME = __dirname.includes('app.asar') ? process.resourcesPath : path.join(__dirname, '..');
+const MODEL_DIR = path.join(HOME, 'models', MODEL_NAME);
 
 async function loadRecognizer(modelDir) {
   const { OfflineRecognizer } = require('sherpa-onnx-node'); // loaded late: tests without the model need no native code

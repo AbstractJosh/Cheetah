@@ -1,0 +1,78 @@
+# Cheetah
+
+Cheetah helps you answer questions about your own project during an online interview. It listens to the
+call, notices when someone asks you something, and shows a short answer drawn from your project files in a
+small window that stays on top.
+
+It runs on 64-bit Windows 10 and 11, understands spoken **English**, and uses your own ChatGPT plan.
+
+## Before you use it
+
+- **Ask first.** Only use Cheetah where AI help is allowed, and where people agree to their speech being processed.
+  It asks you to confirm this before it starts.
+- **It is not hidden.** The overlay is an ordinary window. If you share your whole screen, people see it.
+- **It can be wrong.** Answers come from an AI reading your files. Check the file references when it matters.
+
+## Install
+
+1. Run `Cheetah-Setup-0.1.0.exe`.
+2. Windows may say "Windows protected your PC", because the installer is not signed by a paid publisher
+   certificate. Choose **More info**, then **Run anyway**, but only if you got the file from someone you trust.
+3. Press **Continue with ChatGPT** and approve Cheetah on OpenAI's page.
+4. Choose your project folder, tick the box, and press **Start listening**.
+
+## During the call
+
+- Cheetah hears what comes out of your computer: the other people, not your own microphone.
+- Questions and requests get an answer. Small talk, comments and people talking to each other are ignored.
+- If it misses a question, press **Ctrl+Space**.
+- The three spots at the top left fill with the loudness of the call. If they stay dark while people talk,
+  the call is playing through a different device than your default Windows output.
+- If it answers too early or too late, change **Wait after someone stops talking** in the settings.
+
+## What is sent where
+
+| What | Where it goes |
+|---|---|
+| Call audio | Nowhere. Speech becomes text on your PC and the audio is not saved |
+| Text of what was said (the last remark plus about a minute before it) | OpenAI, or Anthropic if you use a Claude key |
+| Text of your project files | The same, with every question |
+| Your sign-in or Claude key | Stored encrypted on your PC, sent only to OpenAI or Anthropic |
+
+Cheetah has no server and collects nothing. It never changes your project files.
+
+It skips files that usually hold secrets (`.env`, keys, credentials and anything starting with a dot),
+everything in your `.gitignore`, dependencies, build output, and files over 200 KB. Well-known kinds of access keys inside
+other files are blanked out. It cannot recognise every secret, so do not point it at a folder that has passwords in ordinary files.
+
+## Your ChatGPT plan
+
+- OpenAI lists Go, Plus, Pro and Business plans for use in other apps. On Business, an admin has to allow it.
+  We have not confirmed whether Free works.
+- Nearly every pause in the conversation uses one request, and each request reads your whole project (up to 250,000
+  characters). A smaller folder uses less of your plan. Check
+  [your usage](https://chatgpt.com/settings/usage) after a practice call, before you rely on it.
+- **Faster answers** is quicker but uses about 2.5 times as much of your plan.
+
+You can use a Claude **API key** instead, which Anthropic bills per use. A Claude subscription alone does not work here.
+
+## Speed
+
+In our test the first full bullet appeared about 1.5 seconds after a question ended. See [docs/speed.md](docs/speed.md).
+
+## Run it from source
+
+You need [Node.js](https://nodejs.org) 24.
+
+```
+npm install
+npm run model      # downloads the speech model, 103 MB
+npm start
+```
+
+`npm test` runs the tests. `npm run dist` builds the installer. `npm run speed` and `npm run questions` measure speed and
+question detection, and use some of your plan.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Cheetah includes other people's work, listed in [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -8,7 +8,8 @@
     "test": "node --test",
     "model": "node scripts/get-model.js",
     "speed": "electron eval/speed.js",
-    "questions": "electron eval/questions.js"
+    "questions": "electron eval/questions.js",
+    "dist": "npm run model && electron-builder --win"
   },
   "author": "AbstractJosh",
   "license": "MIT",
@@ -22,5 +23,57 @@
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.abstractjosh.cheetah",
+    "productName": "Cheetah",
+    "icon": "assets/icon.png",
+    "files": [
+      "src/**",
+      "ui/**"
+    ],
+    "asarUnpack": [
+      "node_modules/sherpa-onnx-win-x64/**"
+    ],
+    "extraResources": [
+      {
+        "from": "models",
+        "to": "models",
+        "filter": [
+          "**/*.onnx",
+          "**/tokens.txt"
+        ]
+      },
+      {
+        "from": "THIRD_PARTY.md",
+        "to": "THIRD_PARTY.md"
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Cheetah-Setup-${version}.${ext}"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
+    "publish": null
   }
 }
