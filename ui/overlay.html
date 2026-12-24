@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <title>Cheetah</title>
+  <link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+  <header>
+    <span id="dot" class="dot"></span>
+    <span id="status" role="status">Starting</span>
+    <button id="now" type="button">Answer now</button>
+    <button id="close" type="button" aria-label="Close Cheetah">✕</button>
+  </header>
+  <main>
+    <p id="problem" role="alert" hidden></p>
+    <h1 id="question"></h1>
+    <div id="answer" aria-live="polite"></div>
+  </main>
+  <script src="overlay.js"></script>
+</body>
+</html>
