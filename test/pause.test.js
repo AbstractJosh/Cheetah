@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createPauseDetector } = require('../src/pause');
 
-const RATE = 24000;
+const RATE = 16000;
 
 function samples(ms, sampleAt) {
   const count = (RATE * ms) / 1000;
@@ -71,4 +71,14 @@ test('steady loud background noise does not hide the end of a question', () => {
   const { events } = run(noisy(5000), spoken(700), noisy(700));
   assert.deepEqual(events.slice(-2), ['start', 'pause']);
   assert.equal(events.length, 4, 'the noise itself is picked up once at most, then ignored');
+});
+
+// Loud with a 40 ms dip every 400 ms, like syllables.
+const talking = (ms) => samples(ms, (i) => (i % 6400 < 640 ? 0 : 8000 * Math.sin((2 * Math.PI * 220 * i) / RATE)));
+
+test('someone talking without a break is split without losing any audio', () => {
+  const { events, audio } = run(silence(1000), talking(60_000), silence(600));
+  assert.deepEqual(events, ['start', 'pause', 'start', 'pause', 'start', 'pause']);
+  const heardMs = audio.length / 2 / (RATE / 1000);
+  assert.ok(heardMs >= 60_500 && heardMs <= 60_900, `heard ${heardMs} ms of 60 s speech plus 500 ms pause and lead-in`);
 });

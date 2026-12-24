@@ -27,7 +27,7 @@ async function listen() {
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
   });
   for (const track of stream.getVideoTracks()) track.stop();
-  const context = new AudioContext({ sampleRate: 24000 });
+  const context = new AudioContext({ sampleRate: 16000 });
   await context.audioWorklet.addModule('pcm-worklet.js');
   const pcm = new AudioWorkletNode(context, 'pcm', { numberOfOutputs: 0 });
   pcm.port.onmessage = ({ data }) => cheetah.sendAudio(data);

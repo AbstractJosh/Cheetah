@@ -1,129 +1,76 @@
-const WebSocket = require('ws');
+const path = require('node:path');
 
-const URL = 'wss://api.openai.com/v1/realtime?intent=transcription';
-const SESSION = {
-  type: 'session.update',
-  session: {
-    type: 'transcription',
-    audio: {
-      input: {
-        format: { type: 'audio/pcm', rate: 24000 },
-        transcription: { model: 'gpt-live-transcribe', delay: 'low' },
-        turn_detection: null, // this model leaves finding pauses to us
+const SAMPLE_RATE = 16000;
+const MODEL_NAME = 'sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8';
+const MODEL_DIR = path.join(__dirname, '..', 'models', MODEL_NAME);
+
+async function loadRecognizer(modelDir) {
+  const { OfflineRecognizer } = require('sherpa-onnx-node'); // loaded late: tests without the model need no native code
+  const file = (name) => path.join(modelDir, name);
+  const recognizer = await OfflineRecognizer.createAsync({
+    featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
+    modelConfig: {
+      transducer: {
+        encoder: file('encoder.int8.onnx'),
+        decoder: file('decoder.int8.onnx'),
+        joiner: file('joiner.int8.onnx'),
       },
+      tokens: file('tokens.txt'),
+      modelType: 'nemo_transducer',
+      numThreads: 2, // leaves room for the call itself
+      provider: 'cpu',
     },
-  },
-};
-const BACKLOG_BYTES = 10 * 48000; // 10 s of 24 kHz mono PCM16
-const FIRST_RETRY_MS = 500;
-const MAX_RETRY_MS = 8000;
-const STABLE_MS = 10_000;
-const FATAL_CODES = new Set(['insufficient_quota', 'invalid_api_key']);
-const HARMLESS_CODES = new Set(['input_audio_buffer_commit_empty']);
-
-function createTranscriber({ apiKey, url = URL, heartbeatMs = 5000, onPartial, onFinal, onStatus }) {
-  const partials = new Map();
-  let socket;
-  let stopped = false;
-  let retryMs = FIRST_RETRY_MS;
-  let retryTimer;
-  let backlog = []; // sent once connected
-  let backlogBytes = 0;
-
-  function stop() {
-    stopped = true;
-    clearTimeout(retryTimer);
-    socket.terminate();
-  }
-
-  function fail(message) {
-    if (stopped) return;
-    stop();
-    onStatus('error', message);
-  }
-
-  function receive(data) {
-    const event = JSON.parse(data);
-    const id = event.item_id;
-    switch (event.type) {
-      case 'conversation.item.input_audio_transcription.delta':
-        partials.set(id, (partials.get(id) ?? '') + event.delta);
-        onPartial(id, partials.get(id));
-        break;
-      case 'conversation.item.input_audio_transcription.completed':
-        partials.delete(id);
-        onFinal(id, event.transcript);
-        break;
-      case 'conversation.item.input_audio_transcription.failed':
-        partials.delete(id);
-        onStatus('error', event.error?.message ?? 'Some speech could not be transcribed');
-        break;
-      case 'error':
-        if (HARMLESS_CODES.has(event.error?.code)) break;
-        if (FATAL_CODES.has(event.error?.code)) fail(event.error.message);
-        else onStatus('error', event.error?.message ?? 'Transcription error');
-        break;
-    }
-  }
-
-  function connect() {
-    const current = new WebSocket(url, { headers: { Authorization: `Bearer ${apiKey}` }, handshakeTimeout: 10_000 });
-    socket = current;
-    let openedAt = 0;
-    let alive = true;
-    let heartbeat;
-
-    current.on('open', () => {
-      openedAt = Date.now();
-      current.send(JSON.stringify(SESSION));
-      for (const { event } of backlog) current.send(event);
-      backlog = [];
-      backlogBytes = 0;
-      heartbeat = setInterval(() => {
-        if (!alive) return current.terminate();
-        alive = false;
-        current.ping();
-      }, heartbeatMs);
-      onStatus('ready');
-    });
-    current.on('pong', () => { alive = true; });
-    current.on('message', (data) => { if (!stopped) receive(data); });
-    current.on('unexpected-response', (request, response) => {
-      if (response.statusCode === 401 || response.statusCode === 403) fail('OpenAI rejected the API key');
-      else current.terminate();
-    });
-    current.on('error', () => {}); // always followed by 'close'
-    current.on('close', () => {
-      clearInterval(heartbeat);
-      if (stopped) return;
-      partials.clear();
-      if (openedAt && Date.now() - openedAt >= STABLE_MS) retryMs = FIRST_RETRY_MS;
-      onStatus('reconnecting');
-      retryTimer = setTimeout(connect, retryMs);
-      retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
-    });
-  }
-
-  function send(event, bytes) {
-    const text = JSON.stringify(event);
-    if (socket.readyState === WebSocket.OPEN) {
-      socket.send(text);
-      return;
-    }
-    if (stopped) return;
-    backlog.push({ event: text, bytes });
-    backlogBytes += bytes;
-    while (backlogBytes > BACKLOG_BYTES) backlogBytes -= backlog.shift().bytes;
-  }
-
-  onStatus('connecting');
-  connect();
-
-  return {
-    append: (buf) => send({ type: 'input_audio_buffer.append', audio: buf.toString('base64') }, buf.length),
-    commit: () => send({ type: 'input_audio_buffer.commit' }, 0),
-    close: stop,
+  });
+  return async (samples) => {
+    const stream = recognizer.createStream();
+    stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples });
+    const { text } = await recognizer.decodeAsync(stream);
+    return text.trim();
   };
 }
 
-module.exports = { createTranscriber };
+function toSamples(chunks) {
+  const pcm = Buffer.concat(chunks);
+  const samples = new Float32Array(pcm.length >> 1);
+  for (let i = 0; i < samples.length; i++) samples[i] = pcm.readInt16LE(i * 2) / 32768;
+  return samples;
+}
+
+function createTranscriber({ recognize, onFinal, onError }) {
+  let speech = []; // audio since the last commit
+  let closed = false;
+  let queue = Promise.resolve(); // one at a time, so text always arrives in the order it was spoken
+
+  function transcribe(chunks) {
+    const result = queue.then(() => recognize(toSamples(chunks)));
+    queue = result.catch(() => {});
+    return result;
+  }
+
+  return {
+    append(buf) { speech.push(buf); },
+
+    commit() {
+      if (!speech.length) return;
+      const result = transcribe(speech);
+      speech = [];
+      queue = result.then(
+        (text) => { if (!closed) onFinal(text); },
+        () => { if (!closed) onError('Some speech could not be recognised'); },
+      );
+    },
+
+    // Waits for earlier speech to be reported first.
+    async current() {
+      if (!speech.length) {
+        await queue;
+        return '';
+      }
+      return transcribe(speech);
+    },
+
+    close() { closed = true; },
+  };
+}
+
+module.exports = { createTranscriber, loadRecognizer, MODEL_DIR, MODEL_NAME };

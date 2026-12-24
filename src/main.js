@@ -3,6 +3,7 @@ const path = require('node:path');
 const { app, BrowserWindow, desktopCapturer, ipcMain, session } = require('electron');
 const { createAnswerer } = require('./answerer');
 const { createSession } = require('./session');
+const { loadRecognizer, MODEL_DIR } = require('./transcriber');
 
 const ROOT = path.join(__dirname, '..');
 const SILENCE_MS = 500;
@@ -39,7 +40,9 @@ function toOverlay(name, ...args) {
   if (!overlay.isDestroyed()) overlay.webContents.send(`session:${name}`, ...args);
 }
 
-function startCall() {
+async function startCall() {
+  toOverlay('status', 'connecting');
+  const recognize = await loadRecognizer(MODEL_DIR);
   const provider = process.env.ANTHROPIC_API_KEY ? 'claude' : 'openai';
   const apiKey = provider === 'claude' ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY;
   const docs = path.join(ROOT, 'docs', 'superpowers', 'specs');
@@ -47,10 +50,9 @@ function startCall() {
   const answerer = createAnswerer({ provider, apiKey, projectText });
   answerer.warm().catch((error) => toOverlay('error', error.message));
   call = createSession({
-    openaiKey: process.env.OPENAI_API_KEY,
+    recognize,
     answerer,
     silenceMs: SILENCE_MS,
-    onStatus: (status, message) => toOverlay('status', status, message),
     onQuestion: (id, question) => toOverlay('question', question),
     onText: (id, delta) => toOverlay('text', delta),
     onDone: () => toOverlay('done'),
@@ -60,6 +62,7 @@ function startCall() {
       + ` (pause ${SILENCE_MS}, transcript ${t.pauseToFinal}, first token ${t.finalToFirstToken}, first bullet ${t.finalToFirstBullet})`,
     ),
   });
+  toOverlay('status', 'ready');
 }
 
 app.whenReady().then(() => {
@@ -74,7 +77,7 @@ app.whenReady().then(() => {
   ipcMain.on('close', () => app.quit());
 
   createOverlay();
-  if (process.env.OPENAI_API_KEY) startCall();
+  if (process.env.OPENAI_API_KEY) startCall().catch((error) => toOverlay('error', error.message));
   else overlay.webContents.once('did-finish-load', () => toOverlay('error', 'Add OPENAI_API_KEY to the .env file, then restart'));
 });
 

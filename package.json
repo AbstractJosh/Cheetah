@@ -6,6 +6,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test",
+    "model": "node scripts/get-model.js",
     "speed": "node eval/speed.js"
   },
   "author": "AbstractJosh",

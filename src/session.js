@@ -3,22 +3,9 @@ const { createTranscriber } = require('./transcriber');
 const { createEngine } = require('./engine');
 
 // Call audio in, answers out.
-function createSession({ openaiKey, url, answerer, silenceMs, onStatus, ...callbacks }) {
-  const unfinished = new Map(); // words heard but not finalised, by transcription item
+function createSession({ recognize, answerer, silenceMs, ...callbacks }) {
   const engine = createEngine({ answerer, ...callbacks });
-  const transcriber = createTranscriber({
-    apiKey: openaiKey,
-    url,
-    onPartial: (id, text) => unfinished.set(id, text),
-    onFinal: (id, text) => {
-      unfinished.delete(id);
-      engine.final(text);
-    },
-    onStatus: (status, message) => {
-      if (status === 'reconnecting') unfinished.clear();
-      onStatus(status, message);
-    },
-  });
+  const transcriber = createTranscriber({ recognize, onFinal: engine.final, onError: callbacks.onError });
   const detector = createPauseDetector({
     silenceMs,
     onStart: engine.speechStart,
@@ -31,7 +18,13 @@ function createSession({ openaiKey, url, answerer, silenceMs, onStatus, ...callb
 
   return {
     audio: detector.push,
-    force: () => engine.force([...unfinished.values()].join(' ')),
+    async force() {
+      try {
+        engine.force(await transcriber.current());
+      } catch {
+        callbacks.onError('Some speech could not be recognised');
+      }
+    },
     setAnswerer: engine.setAnswerer,
     close() {
       transcriber.close();

@@ -1,4 +1,4 @@
-const BYTES_PER_MS = 48; // 24 kHz mono PCM16
+const BYTES_PER_MS = 32; // 16 kHz mono PCM16
 const SPEECH_START_MS = 60; // ignores clicks
 const MIN_SPEECH_RMS = 250;
 const SPEECH_TO_NOISE = 3;
@@ -16,10 +16,11 @@ function rms(buf) {
 }
 
 // ponytail: energy threshold, swap for a trained voice detector if music or noise triggers it
-function createPauseDetector({ silenceMs = 500, prerollMs = 300, onStart, onAudio, onPause }) {
+function createPauseDetector({ silenceMs = 500, prerollMs = 300, maxSpeechMs = 25_000, onStart, onAudio, onPause }) {
   let speaking = false;
   let loudMs = 0;
   let quietMs = 0;
+  let speechMs = 0;
   // The quietest moment of the last few seconds is the background noise: speech always has gaps, a fan does not.
   const levels = [];
   let levelsMs = 0;
@@ -39,7 +40,9 @@ function createPauseDetector({ silenceMs = 500, prerollMs = 300, onStart, onAudi
       if (speaking) {
         onAudio(buf);
         quietMs = loud ? 0 : quietMs + ms;
-        if (quietMs >= silenceMs) {
+        speechMs += ms;
+        // Someone who never pauses is split, so recognising their speech stays quick.
+        if (quietMs >= silenceMs || speechMs >= maxSpeechMs) {
           speaking = false;
           loudMs = 0;
           onPause();
@@ -56,6 +59,7 @@ function createPauseDetector({ silenceMs = 500, prerollMs = 300, onStart, onAudi
       if (loudMs >= SPEECH_START_MS) {
         speaking = true;
         quietMs = 0;
+        speechMs = 0;
         onStart();
         for (const chunk of recent) onAudio(chunk);
         recent = [];

@@ -1,8 +1,8 @@
-// Mixes to mono and hands over 20 ms blocks of 16-bit samples.
+// Mixes to mono and hands over 20 ms blocks of 16-bit samples at 16 kHz.
 class Pcm extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.block = new Int16Array(480);
+    this.block = new Int16Array(320);
     this.filled = 0;
   }
 
@@ -14,7 +14,7 @@ class Pcm extends AudioWorkletProcessor {
       this.block[this.filled++] = Math.max(-1, Math.min(1, sample)) * 32767;
       if (this.filled === this.block.length) {
         this.port.postMessage(this.block.buffer, [this.block.buffer]);
-        this.block = new Int16Array(480);
+        this.block = new Int16Array(320);
         this.filled = 0;
       }
     }
