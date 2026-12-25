@@ -5,9 +5,9 @@ const { createEngine } = require('./engine');
 const LULL_MS = 200;
 
 // Call audio in, answers out.
-function createSession({ recognize, answerer, silenceMs, ...callbacks }) {
+function createSession({ openSpeech, answerer, silenceMs, ...callbacks }) {
   const engine = createEngine({ answerer, ...callbacks });
-  const transcriber = createTranscriber({ recognize, onFinal: engine.final, onError: callbacks.onError });
+  const transcriber = createTranscriber({ openSpeech, onFinal: engine.final, onError: callbacks.onError });
   let lullText; // recognised during the current lull, so the pause that follows need not repeat it
   const detector = createPauseDetector({
     silenceMs,

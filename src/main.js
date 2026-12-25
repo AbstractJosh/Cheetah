@@ -199,9 +199,9 @@ async function startCall() {
   if (!globalShortcut.register('Control+Space', answerNow)) toOverlay('no-shortcut');
 
   const { language } = config.get();
-  let recognize;
+  let openSpeech;
   try {
-    recognize = await loadRecognizer(speechModels.folder(language), language);
+    openSpeech = await loadRecognizer(speechModels.folder(language), language);
   } catch (error) {
     console.error(error);
     toOverlay('problem', `Speech recognition could not start. ${language === 'en' ? 'Reinstall Cheetah' : 'Close Cheetah and open it again'}`);
@@ -212,7 +212,7 @@ async function startCall() {
     try {
       await connection.warm();
       call = createSession({
-        recognize,
+        openSpeech,
         answerer: connection,
         silenceMs: config.get().silenceMs,
         onQuestion: (id, question) => toOverlay('question', question, Boolean(config.get().format)),

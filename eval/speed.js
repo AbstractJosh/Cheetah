@@ -50,7 +50,7 @@ function speak() {
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)];
 
-async function measure({ provider, clips, recognize, ...options }) {
+async function measure({ provider, clips, openSpeech, ...options }) {
   const usage = [];
   const answerer = createAnswerer({ provider, ...options, fetch: (...args) => net.fetch(...args), onUsage: (use) => usage.push(use) });
   await answerer.warm();
@@ -62,7 +62,7 @@ async function measure({ provider, clips, recognize, ...options }) {
   async function playRound(startDelay) {
     let settled = () => {};
     const session = createSession({
-      recognize,
+      openSpeech,
       answerer,
       silenceMs: SILENCE_MS,
       onQuestion() {},
@@ -111,8 +111,8 @@ async function main() {
     console.log('Your browser is opening. Approve Cheetah there to continue...');
     await chatgpt.signIn();
   }
-  const recognize = await loadRecognizer(MODEL_DIR);
-  const shared = { clips: speak(), recognize, projectText: await ownProject() };
+  const openSpeech = await loadRecognizer(MODEL_DIR);
+  const shared = { clips: speak(), openSpeech, projectText: await ownProject() };
   const model = await chatgpt.model();
   const claudeKey = config.getSecret('claudeKey');
   const runs = [

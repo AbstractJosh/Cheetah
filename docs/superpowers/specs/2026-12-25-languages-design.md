@@ -111,7 +111,7 @@ run in a worker thread, which was tried and works.
   `ab43d895f5985b1bbab8b6eac8607fcdc05343f3`. It uses `OnlineRecognizer`, with the stream option `language` set to `tr`.
 - Each needs `encoder.int8.onnx`, `decoder.int8.onnx`, `joiner.int8.onnx` and `tokens.txt`. Hugging Face lists the SHA-256
   of the three model files; the one for `tokens.txt` has to be computed.
-- Nemotron holds back the last words until more sound arrives. 740 ms of silence releases them, and the same stream can
+- Nemotron holds back the last words until more sound arrives. 1.3 s of silence releases them, and the same stream can
   carry on afterwards if the person was not finished (one word came out differently in the test).
 
 ## Left to the builder

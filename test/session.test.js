@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createSession } = require('../src/session');
+const { atOnce } = require('../src/transcriber');
 
 const RATE = 16000;
 const chunk = (loud) => {
@@ -15,7 +16,7 @@ function setup(words) {
   const asks = [];
   const timings = [];
   const session = createSession({
-    recognize: async () => words.shift(),
+    openSpeech: atOnce(async () => words.shift()),
     answerer: { async* ask(request) { asks.push(request); yield 'Q: Why SQLite?\n- one user'; } },
     onQuestion: (id, question) => seen.push(question),
     onText: (id, text) => seen.push(text),
