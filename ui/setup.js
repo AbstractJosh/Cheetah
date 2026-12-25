@@ -6,10 +6,14 @@ let signInAttempt = 0;
 let last = null; // the latest state
 let updateLater = false; // "Not now" lasts until Cheetah starts again
 
+const languageName = ({ languages, language }) => languages.find(({ code }) => code === language)?.name ?? 'English';
+
 function nextStep(state) {
   if (!state.ready) return state.provider === 'claude' ? 'Set up Claude first' : 'Continue with ChatGPT first';
   if (state.projectLoading) return 'Reading your project folder';
   if (!state.project) return 'Choose your project folder first';
+  if (state.speech.percent !== null) return `Downloading ${languageName(state)}`;
+  if (!state.speech.ready) return `Download ${languageName(state)} first`;
   if (!state.consented) return 'Last step: tick the box';
   return '';
 }
@@ -20,6 +24,15 @@ function studyLine({ study, project }) {
   const noted = project?.noted ? `Notes made on ${plural(project.noted, 'big file or document', 'big files and documents')}` : '';
   if (study.problem) return [study.problem, 'Read the rest', 'study'];
   return [noted || (study.unfinished ? 'Big files and documents were skipped' : ''), study.unfinished ? 'Read the rest' : '', 'study'];
+}
+
+// What to say about the speech model of the chosen language, and what the button next to it does.
+function speechLine(state) {
+  const { ready, megabytes, percent, problem } = state.speech;
+  if (ready) return ['', '', ''];
+  if (percent !== null) return [`Downloading ${languageName(state)}, ${percent}%`, 'Cancel', 'cancel-speech'];
+  if (problem) return [problem, 'Try again', 'download-speech'];
+  return [`${languageName(state)} needs a ${megabytes} MB download, once`, 'Download', 'download-speech'];
 }
 
 function updateLine({ version, percent, waiting, problem }) {
@@ -80,6 +93,16 @@ function show(state) {
     for (const text of [path, reason]) item.appendChild(document.createElement('span')).textContent = text;
     return item;
   }));
+
+  if (!el('language').options.length) el('language').append(...state.languages.map(({ code, name }) => new Option(name, code)));
+  el('language').value = state.language;
+  el('language').disabled = state.inCall;
+  const [speechText, speechButton, speechAction] = speechLine(state);
+  el('speech').hidden = !speechText;
+  el('speech-text').textContent = speechText;
+  el('speech-text').classList.toggle('problem', Boolean(state.speech.problem));
+  el('speech-button').textContent = speechButton;
+  el('speech-button').dataset.action = speechAction;
 
   el('silence').value = state.silenceMs;
   el('opacity').value = state.opacity;
@@ -164,7 +187,8 @@ el('opacity').addEventListener('input', showSliders);
 el('opacity').addEventListener('change', change('opacity', (input) => Number(input.value)));
 for (const input of document.querySelectorAll('[name="provider"]')) input.addEventListener('change', change('provider', () => input.value));
 el('choose-folder').addEventListener('click', () => run('choose-folder'));
-el('study-button').addEventListener('click', (event) => run(event.target.dataset.action));
+for (const id of ['study-button', 'speech-button']) el(id).addEventListener('click', (event) => run(event.target.dataset.action));
+el('language').addEventListener('change', change('language', (input) => input.value));
 el('start').addEventListener('click', () => run('start'));
 
 cheetah.on('refresh', () => run('state')); // a project folder started or finished loading

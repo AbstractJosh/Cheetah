@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const SETUP_ACTIONS = ['state', 'change', 'sign-in', 'cancel-sign-in', 'sign-out', 'claude-key', 'choose-folder', 'study', 'skip-study', 'start', 'update'];
+const SETUP_ACTIONS = ['state', 'change', 'sign-in', 'cancel-sign-in', 'sign-out', 'claude-key', 'choose-folder', 'study', 'skip-study', 'start', 'update', 'download-speech', 'cancel-speech'];
 
 contextBridge.exposeInMainWorld('cheetah', {
   // Setup screen: each action resolves with the new state.

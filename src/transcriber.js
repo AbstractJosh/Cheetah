@@ -6,7 +6,10 @@ const MODEL_NAME = 'sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8'
 const HOME = __dirname.includes('app.asar') ? process.resourcesPath : path.join(__dirname, '..');
 const MODEL_DIR = path.join(HOME, 'models', MODEL_NAME);
 
-async function loadRecognizer(modelDir) {
+// Greek writes its question mark as ";", and the rest of Cheetah looks for "?".
+const tidy = (text, language) => (language === 'el' ? text.replace(/[;\u037e]/g, '?') : text).trim();
+
+async function loadRecognizer(modelDir, language = 'en') {
   const { OfflineRecognizer } = require('sherpa-onnx-node'); // loaded late: tests without the model need no native code
   const file = (name) => path.join(modelDir, name);
   const recognizer = await OfflineRecognizer.createAsync({
@@ -19,7 +22,7 @@ async function loadRecognizer(modelDir) {
       },
       tokens: file('tokens.txt'),
       modelType: 'nemo_transducer',
-      numThreads: 2, // leaves room for the call itself
+      numThreads: language === 'en' ? 2 : 4, // leaves room for the call itself; the other model is six times bigger
       provider: 'cpu',
     },
   });
@@ -27,7 +30,7 @@ async function loadRecognizer(modelDir) {
     const stream = recognizer.createStream();
     stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples });
     const { text } = await recognizer.decodeAsync(stream);
-    return text.trim();
+    return tidy(text, language);
   };
 }
 
@@ -77,4 +80,4 @@ function createTranscriber({ recognize, onFinal, onError }) {
   };
 }
 
-module.exports = { createTranscriber, loadRecognizer, MODEL_DIR, MODEL_NAME };
+module.exports = { createTranscriber, loadRecognizer, MODEL_DIR, MODEL_NAME, tidy };

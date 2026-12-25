@@ -113,6 +113,14 @@
     <div>
       <section aria-labelledby="call-title">
         <h2 id="call-title">During the call</h2>
+        <div class="row">
+          <label for="language">Language of the interview</label>
+          <select id="language"></select>
+        </div>
+        <div id="speech" class="row" hidden>
+          <p id="speech-text" class="note" role="status"></p>
+          <div class="links"><button id="speech-button" class="link" type="button"></button></div>
+        </div>
         <div class="slider">
           <label for="silence">Wait after someone stops talking</label><output id="silence-value" for="silence"></output>
           <input id="silence" type="range" min="300" max="1500" step="100">

@@ -25,6 +25,13 @@ test('settings survive a restart', (t) => {
   assert.equal(open().get().projectDir, 'C:/work');
 });
 
+test('the interview is in English until the user chooses a language, and the choice is kept', (t) => {
+  const { open } = setup(t);
+  assert.equal(open().get().language, 'en');
+  open().set({ language: 'de' });
+  assert.equal(open().get().language, 'de');
+});
+
 test('secrets survive a restart but are never written in plain text', (t) => {
   const { open, file } = setup(t);
   open().setSecret('claudeKey', 'sk-ant-plain');

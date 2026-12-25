@@ -62,6 +62,8 @@ kbd { font: 12px/16px var(--mono); color: var(--secondary); padding: 0 4px; bord
 .setup .note { color: var(--secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
 .setup input[type="password"] { flex: 1; min-width: 0; height: 36px; padding: 0 12px; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .setup textarea { display: block; width: 100%; padding: 8px 12px; resize: none; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.setup select { height: 36px; padding: 0 8px; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.setup select:disabled { color: var(--muted); }
 .setup :is(input, textarea)::placeholder { color: var(--muted); }
 
 /* The scene: a cheetah crossing a low sun */
@@ -98,8 +100,8 @@ kbd { font: 12px/16px var(--mono); color: var(--secondary); padding: 0 4px; bord
 .settings h2 { margin-bottom: 12px; }
 .settings .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
 .settings .row > :first-child { min-width: 0; }
-.settings .row + .row, .settings .row + label.check, .settings .slider + .note { margin-top: 16px; }
-.settings #study { min-height: 0; margin-top: 8px; }
+.settings .row + :is(.row, .slider, label.check), .settings .slider + .note { margin-top: 16px; }
+.settings :is(#study, #speech) { min-height: 0; margin-top: 8px; }
 .settings details { position: relative; margin-top: 8px; }
 .settings .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings .links { display: flex; gap: 16px; flex: none; }

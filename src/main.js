@@ -4,10 +4,12 @@ const { autoUpdater } = require('electron-updater');
 const { openAccount } = require('./account');
 const { checkClaudeKey } = require('./answerer');
 const { createConnection } = require('./connection');
+const { LANGUAGES } = require('./languages');
 const { placeOverlay } = require('./placement');
 const { createSession } = require('./session');
+const { createSpeechModels } = require('./speech-models');
 const { openNotes } = require('./study');
-const { loadRecognizer, MODEL_DIR } = require('./transcriber');
+const { loadRecognizer } = require('./transcriber');
 const { createUpdates } = require('./updates');
 
 const UI = path.join(__dirname, '..', 'ui');
@@ -25,6 +27,7 @@ const yesNo = (value) => typeof value === 'boolean';
 // The only settings the setup screen may change directly.
 const CHANGEABLE = {
   provider: (value) => value === 'chatgpt' || value === 'claude',
+  language: (value) => LANGUAGES.some(({ code }) => code === value),
   fast: yesNo,
   consented: yesNo,
   planNoticeSeen: yesNo,
@@ -41,6 +44,11 @@ const connection = createConnection({
   fetch: chromiumFetch,
   cache: openNotes(path.join(app.getPath('userData'), 'notes.json')),
   onProjectChange: () => toSetup('refresh'),
+});
+const speechModels = createSpeechModels({
+  dir: path.join(app.getPath('userData'), 'models'),
+  fetch: chromiumFetch,
+  onChange: () => toSetup('refresh'),
 });
 const updates = createUpdates({ updater: autoUpdater, inCall: () => overlay !== null, onChange: () => toSetup('refresh') });
 let setup;
@@ -76,6 +84,8 @@ function setupState() {
     ready: connection.ready(),
     project: content && { files: content.included.length, characters: content.text.length, noted: content.noted.length, omitted: content.omitted },
     study,
+    languages: LANGUAGES,
+    speech: speechModels.state(settings.language),
     projectLoading: loading,
     projectProblem: problem,
     inCall: overlay !== null,
@@ -99,6 +109,7 @@ function handle(name, work) {
 handle('state', () => {});
 handle('change', (name, value) => {
   if (!Object.hasOwn(CHANGEABLE, name) || !CHANGEABLE[name](value)) throw new Error('That setting is not valid');
+  if (name === 'language' && overlay) throw new Error('Change the language after the call');
   config.set({ [name]: value });
   overlay?.setOpacity(config.get().opacity);
   call?.setSilence(config.get().silenceMs);
@@ -129,6 +140,8 @@ handle('claude-key', async (key) => {
   connection.study();
 });
 handle('update', () => { updates.install(); });
+handle('download-speech', () => { speechModels.download(config.get().language); });
+handle('cancel-speech', () => speechModels.cancel(config.get().language));
 handle('study', () => { connection.study(); });
 handle('skip-study', () => connection.skipStudy());
 handle('choose-folder', async () => {
@@ -139,7 +152,8 @@ handle('choose-folder', async () => {
 });
 handle('start', () => {
   if (!overlay) {
-    if (!connection.ready() || !connection.project().content || !config.get().consented) throw new Error('Finish the steps above first');
+    const { consented, language } = config.get();
+    if (!connection.ready() || !connection.project().content || !speechModels.state(language).ready || !consented) throw new Error('Finish the steps above first');
     startCall().catch((error) => toOverlay('problem', error.message));
   }
   setup.hide();
@@ -184,12 +198,13 @@ async function startCall() {
   showProvider();
   if (!globalShortcut.register('Control+Space', answerNow)) toOverlay('no-shortcut');
 
+  const { language } = config.get();
   let recognize;
   try {
-    recognize = await loadRecognizer(MODEL_DIR);
+    recognize = await loadRecognizer(speechModels.folder(language), language);
   } catch (error) {
     console.error(error);
-    toOverlay('problem', 'Speech recognition could not start. Reinstall Cheetah');
+    toOverlay('problem', `Speech recognition could not start. ${language === 'en' ? 'Reinstall Cheetah' : 'Close Cheetah and open it again'}`);
     return;
   }
   // Keeps trying, so a lost connection or an expired sign-in only needs fixing, not a restart.
@@ -240,7 +255,7 @@ app.whenReady().then(() => {
   });
 
   // The smallest size at which every screen fits without scrolling.
-  const size = { width: 840, height: 531 };
+  const size = { width: 840, height: 557 };
   setup = createWindow({ ...size, minWidth: size.width, minHeight: size.height, useContentSize: true, backgroundColor: '#0b0b0c' });
   setup.on('close', (event) => {
     if (quitting || !overlay) return;

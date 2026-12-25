@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createTranscriber, loadRecognizer, MODEL_DIR } = require('../src/transcriber');
+const { createTranscriber, loadRecognizer, MODEL_DIR, tidy } = require('../src/transcriber');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -109,6 +109,12 @@ test('nothing is reported after closing', async () => {
   pending[0].finish();
   await settle();
   assert.deepEqual([finals, errors], [[], []]);
+});
+
+test('a Greek question ends in the question mark Cheetah looks for', () => {
+  assert.equal(tidy(' Γιατί SQLite; ', 'el'), 'Γιατί SQLite?');
+  assert.equal(tidy('Γιατί SQLite\u037e', 'el'), 'Γιατί SQLite?');
+  assert.equal(tidy(' erst a; dann b ', 'de'), 'erst a; dann b');
 });
 
 test('the real speech model understands a spoken question', { skip: !fs.existsSync(MODEL_DIR) && 'run "npm run model" first' }, async () => {
