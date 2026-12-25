@@ -1,6 +1,6 @@
 {
   "name": "cheetah",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "An overlay that helps you answer questions about your own project during online interviews",
   "main": "src/main.js",
   "scripts": {
