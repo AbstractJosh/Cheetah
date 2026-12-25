@@ -28,6 +28,12 @@ API key.
 3. Press **Continue with ChatGPT** and approve Cheetah on OpenAI's page, or press **Use Claude** and follow the steps.
 4. Choose your project folder, tick the box, and press **Start listening**.
 
+## Updates
+
+When Cheetah starts, it looks on GitHub for a newer version and asks before installing it. **Not now** asks again next time.
+**Don't ask again** stops looking until you press **Turn updates on** at the top of the settings. An update never closes Cheetah
+during a call. Versions 1.1.0 and older cannot do this, so install the next one by hand.
+
 ## During the call
 
 - Cheetah hears what comes out of your computer: the other people, not your own microphone.
@@ -59,6 +65,9 @@ what does not fit there, once, and writes a cheat sheet for itself: big text fil
 | Text of your small project files, the AI's notes on the others, and your answer format | The same, after nearly every pause in the conversation |
 | Big text files, documents and pictures in your project | The same, once, when you open the folder and again when they change |
 | Your sign-in or Claude key | Stored encrypted on your PC, sent only to OpenAI or Anthropic |
+
+When it starts, Cheetah also asks GitHub for the newest version number, unless you turned updates off. That request says nothing about
+you or your project.
 
 Cheetah has no server and collects nothing. It never changes your project files.
 
@@ -102,8 +111,10 @@ npm run model      # downloads the speech model, 103 MB
 npm start
 ```
 
-`npm test` runs the tests. `npm run dist` builds the installer. `npm run speed` and `npm run questions` measure speed and
-question detection, and use some of your plan.
+`npm test` runs the tests. `npm run speed` and `npm run questions` measure speed and question detection, and use some of your plan.
+
+`npm run dist` builds the installer. A release needs three files from `dist`: the installer, its `.blockmap` and `latest.yml`.
+Without them, installed copies do not see the update.
 
 ## Licence
 

@@ -4,6 +4,7 @@ const plural = (count, one, many = `${one}s`) => `${count.toLocaleString('en')} 
 let page = null; // 'chatgpt' or 'claude' while connecting an account; otherwise the state decides
 let signInAttempt = 0;
 let last = null; // the latest state
+let updateLater = false; // "Not now" lasts until Cheetah starts again
 
 function nextStep(state) {
   if (!state.ready) return state.provider === 'claude' ? 'Set up Claude first' : 'Continue with ChatGPT first';
@@ -21,13 +22,28 @@ function studyLine({ study, project }) {
   return [noted || (study.unfinished ? 'Big files and documents were skipped' : ''), study.unfinished ? 'Read the rest' : '', 'study'];
 }
 
+function updateLine({ version, percent, waiting, problem }) {
+  if (waiting) return `Cheetah ${version} installs when you close the app`;
+  if (percent !== null) return `Downloading Cheetah ${version}, ${percent}%`;
+  return problem ?? `Cheetah ${version} is out`;
+}
+
 function show(state) {
   last = state;
   const connected = state.signedIn || state.hasClaudeKey;
   document.body.dataset.view = page ?? (connected ? 'setup' : 'welcome');
   el('welcome-problem').textContent = state.problem ?? '';
 
-  el('plan-notice').hidden = !state.signedIn || state.planNoticeSeen;
+  const { update, askUpdates } = state;
+  const agreed = Boolean(update) && update.percent !== null;
+  const showUpdate = agreed || Boolean(update && askUpdates && !updateLater);
+  el('update').hidden = !showUpdate;
+  el('update-text').textContent = showUpdate ? updateLine(update) : '';
+  for (const id of ['update-now', 'update-later', 'update-never']) el(id).hidden = agreed;
+  el('update-now').textContent = update?.problem ? 'Try again' : 'Update';
+  el('updates-on').hidden = askUpdates || showUpdate;
+
+  el('plan-notice').hidden = !state.signedIn || state.planNoticeSeen || showUpdate;
   document.querySelector(`[name="provider"][value="${state.provider}"]`).checked = true;
   el('use-chatgpt').disabled = !state.signedIn;
   el('chatgpt-title').textContent = state.signedIn && state.provider === 'chatgpt' ? 'Using ChatGPT plan' : 'ChatGPT';
@@ -134,6 +150,10 @@ el('claude-remove').addEventListener('click', () => run('claude-key', ''));
 
 for (const button of document.querySelectorAll('[data-open]')) button.addEventListener('click', () => cheetah.openPage(button.dataset.open));
 el('sign-out').addEventListener('click', () => run('sign-out'));
+el('update-now').addEventListener('click', () => run('update'));
+el('update-later').addEventListener('click', () => { updateLater = true; show(last); });
+el('update-never').addEventListener('click', () => run('change', 'askUpdates', false));
+el('updates-on').addEventListener('click', () => { updateLater = false; run('change', 'askUpdates', true); });
 el('plan-notice-ok').addEventListener('click', () => run('change', 'planNoticeSeen', true));
 el('fast').addEventListener('change', change('fast', (input) => input.checked));
 el('consented').addEventListener('change', change('consented', (input) => input.checked));

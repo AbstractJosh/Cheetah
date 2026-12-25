@@ -53,7 +53,8 @@ kbd { font: 12px/16px var(--mono); color: var(--secondary); padding: 0 4px; bord
 .setup { min-height: 100vh; display: flex; flex-direction: column; }
 .setup .brand { display: flex; align-items: center; gap: 8px; padding: 24px 32px 0; font-size: 16px; line-height: 28px; font-weight: 600; }
 .setup .notice { display: flex; gap: 16px; margin-left: auto; padding: 4px 12px; border-radius: 8px; background: var(--card); font-size: 13px; line-height: 20px; font-weight: 400; }
-.setup:not([data-view="setup"]) .notice { display: none; }
+.setup:not([data-view="setup"]) :is(#plan-notice, #updates-on) { display: none; }
+.setup #updates-on { margin-left: auto; font-size: 13px; line-height: 20px; font-weight: 400; }
 .setup main { display: none; flex: 1; }
 [data-view="welcome"] #welcome, [data-view="chatgpt"] #chatgpt { display: block; }
 [data-view="claude"] #claude, [data-view="setup"] #setup { display: grid; }

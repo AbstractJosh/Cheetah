@@ -9,6 +9,13 @@
 <body class="setup" data-view="loading">
   <div class="scene" aria-hidden="true"><div class="sun"></div><img class="cat" src="cat.svg" alt=""></div>
   <header class="brand"><img src="mark.svg" alt="" width="46" height="28">Cheetah
+    <div id="update" class="notice" role="status" hidden>
+      <p id="update-text"></p>
+      <button id="update-now" class="link" type="button">Update</button>
+      <button id="update-later" class="link" type="button">Not now</button>
+      <button id="update-never" class="link" type="button">Don't ask again</button>
+    </div>
+    <button id="updates-on" class="link" type="button" hidden>Turn updates on</button>
     <div id="plan-notice" class="notice" hidden>
       <p>You're using your ChatGPT plan</p>
       <button id="plan-notice-ok" class="link" type="button">Got it</button>

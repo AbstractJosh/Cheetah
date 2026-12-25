@@ -3,6 +3,7 @@ const path = require('node:path');
 
 const DEFAULTS = {
   provider: 'chatgpt', fast: false, format: '', projectDir: null, silenceMs: 500, opacity: 1, bounds: null, consented: false, planNoticeSeen: false,
+  askUpdates: true,
 };
 
 function createConfig({ file, safeStorage }) {

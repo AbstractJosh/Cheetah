@@ -9,13 +9,14 @@
     "model": "node scripts/get-model.js",
     "speed": "electron eval/speed.js",
     "questions": "electron eval/questions.js",
-    "dist": "npm run model && electron-builder --win"
+    "dist": "npm run model && electron-builder --win --publish never"
   },
   "author": "AbstractJosh",
   "license": "MIT",
   "private": true,
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "electron-updater": "^6.8.11",
     "ignore": "^7.0.18",
     "openai": "^7.82.1",
     "sherpa-onnx-node": "^2.0.4"
@@ -74,6 +75,10 @@
       "enableNodeCliInspectArguments": false,
       "onlyLoadAppFromAsar": true
     },
-    "publish": null
+    "publish": {
+      "provider": "github",
+      "owner": "AbstractJosh",
+      "repo": "Cheetah"
+    }
   }
 }

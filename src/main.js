@@ -1,5 +1,6 @@
 const path = require('node:path');
 const { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, net, screen, session, shell } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const { openAccount } = require('./account');
 const { checkClaudeKey } = require('./answerer');
 const { createConnection } = require('./connection');
@@ -7,6 +8,7 @@ const { placeOverlay } = require('./placement');
 const { createSession } = require('./session');
 const { openNotes } = require('./study');
 const { loadRecognizer, MODEL_DIR } = require('./transcriber');
+const { createUpdates } = require('./updates');
 
 const UI = path.join(__dirname, '..', 'ui');
 // The only web pages the windows may open.
@@ -26,6 +28,7 @@ const CHANGEABLE = {
   fast: yesNo,
   consented: yesNo,
   planNoticeSeen: yesNo,
+  askUpdates: yesNo,
   silenceMs: between(300, 1500),
   opacity: between(0.4, 1),
   format: (value) => typeof value === 'string' && value.length <= 1000,
@@ -39,6 +42,7 @@ const connection = createConnection({
   cache: openNotes(path.join(app.getPath('userData'), 'notes.json')),
   onProjectChange: () => toSetup('refresh'),
 });
+const updates = createUpdates({ updater: autoUpdater, inCall: () => overlay !== null, onChange: () => toSetup('refresh') });
 let setup;
 let overlay = null;
 let call = null;
@@ -75,6 +79,7 @@ function setupState() {
     projectLoading: loading,
     projectProblem: problem,
     inCall: overlay !== null,
+    update: updates.state(),
   };
 }
 
@@ -99,6 +104,7 @@ handle('change', (name, value) => {
   call?.setSilence(config.get().silenceMs);
   showProvider();
   if (name === 'provider') connection.study(); // the other AI may read what this one could not
+  if (name === 'askUpdates' && value) updates.check();
 });
 handle('sign-in', async () => {
   await chatgpt().signIn();
@@ -122,6 +128,7 @@ handle('claude-key', async (key) => {
   showProvider();
   connection.study();
 });
+handle('update', () => { updates.install(); });
 handle('study', () => { connection.study(); });
 handle('skip-study', () => connection.skipStudy());
 handle('choose-folder', async () => {
@@ -243,6 +250,7 @@ app.whenReady().then(() => {
   setup.once('ready-to-show', () => setup.show());
   setup.loadFile(path.join(UI, 'setup.html'));
   if (config.get().projectDir) connection.openProject(config.get().projectDir);
+  if (config.get().askUpdates) updates.check();
 });
 
 app.on('second-instance', () => setup?.show());
