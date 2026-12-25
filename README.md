@@ -6,8 +6,8 @@ Cheetah helps you answer questions about your own project during an online inter
 call, notices when someone asks you something, and shows a short answer drawn from your project files in a
 small window that stays on top.
 
-It runs on 64-bit Windows 10 and 11, understands spoken **English**, and uses your own ChatGPT plan or a Claude
-API key.
+It runs on 64-bit Windows 10 and 11 and uses your own ChatGPT plan or a Claude API key. It understands spoken **English**
+right away, and **25 other languages** after a download of about 680 MB. See [Languages](#languages).
 
 ![Cheetah's first screen: a white cheetah running across a gold sun](docs/welcome.png)
 
@@ -27,6 +27,20 @@ API key.
    certificate. Choose **More info**, then **Run anyway**, but only if you got the file from someone you trust.
 3. Press **Continue with ChatGPT** and approve Cheetah on OpenAI's page, or press **Use Claude** and follow the steps.
 4. Choose your project folder, tick the box, and press **Start listening**.
+
+## Languages
+
+Choose the **Language of the interview** in the settings before the call. Cheetah listens for that language and answers in it, unless
+your **Answer format** asks for another. Its own buttons and messages stay in English.
+
+- English is included. For any other language, press **Download** once.
+- One download covers Bulgarian, Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian,
+  Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. Turkish has its own.
+- **Turkish** is less exact: in our test about one word in seven was wrong, mostly names and word endings. Try a practice call before you
+  rely on it. Of the others, Greek, Latvian, Lithuanian, Maltese and Slovenian are the weakest.
+- Very short questions are missed more often than in English. Press **Ctrl+Space** for those.
+- During a call these languages use about 0.9 GB of memory, English about 0.3 GB.
+- The downloads are kept in `%APPDATA%\Cheetah\models`. Uninstalling Cheetah leaves them there, so delete that folder yourself.
 
 ## Updates
 
@@ -66,8 +80,8 @@ what does not fit there, once, and writes a cheat sheet for itself: big text fil
 | Big text files, documents and pictures in your project | The same, once, when you open the folder and again when they change |
 | Your sign-in or Claude key | Stored encrypted on your PC, sent only to OpenAI or Anthropic |
 
-When it starts, Cheetah also asks GitHub for the newest version number, unless you turned updates off. That request says nothing about
-you or your project.
+When it starts, Cheetah also asks GitHub for the newest version number, unless you turned updates off. When you press **Download** for a
+language, it gets the speech model from [Hugging Face](https://huggingface.co). Neither request says anything about you or your project.
 
 Cheetah has no server and collects nothing. It never changes your project files.
 
