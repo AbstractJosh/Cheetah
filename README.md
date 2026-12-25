@@ -22,7 +22,7 @@ right away, and **25 other languages** after a download of about 680 MB. See [La
 
 ## Install
 
-1. Download `Cheetah-Setup-1.1.1.exe` from the [latest release](https://github.com/AbstractJosh/Cheetah/releases/latest) and run it.
+1. Download `Cheetah-Setup-1.2.0.exe` from the [latest release](https://github.com/AbstractJosh/Cheetah/releases/latest) and run it.
 2. Windows may say "Windows protected your PC", because the installer is not signed by a paid publisher
    certificate. Choose **More info**, then **Run anyway**, but only if you got the file from someone you trust.
 3. Press **Continue with ChatGPT** and approve Cheetah on OpenAI's page, or press **Use Claude** and follow the steps.
