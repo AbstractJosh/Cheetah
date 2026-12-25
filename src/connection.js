@@ -69,12 +69,12 @@ function createConnection({
       ?? (project.content ? null : 'Choose your project folder first');
     if (problem) throw new Error(problem);
 
-    const { provider, fast } = config.get();
+    const { provider, fast, format } = config.get();
     const projectText = project.content.text;
-    const wanted = provider === 'claude' ? [provider, projectText, config.getSecret('claudeKey')] : [provider, projectText, fast];
+    const wanted = [provider, projectText, format, provider === 'claude' ? config.getSecret('claudeKey') : fast];
     if (!building || wanted.some((value, i) => value !== builtFor[i])) {
       builtFor = wanted;
-      const attempt = build({ provider, projectText, fetch }, fast);
+      const attempt = build({ provider, projectText, format, fetch }, fast);
       building = attempt;
       attempt.catch(() => { if (building === attempt) building = null; }); // try again next time
     }

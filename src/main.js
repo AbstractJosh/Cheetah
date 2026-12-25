@@ -28,6 +28,7 @@ const CHANGEABLE = {
   planNoticeSeen: yesNo,
   silenceMs: between(300, 1500),
   opacity: between(0.4, 1),
+  format: (value) => typeof value === 'string' && value.length <= 1000,
 };
 
 const { config, chatgpt } = openAccount();
@@ -192,7 +193,7 @@ async function startCall() {
         recognize,
         answerer: connection,
         silenceMs: config.get().silenceMs,
-        onQuestion: (id, question) => toOverlay('question', question),
+        onQuestion: (id, question) => toOverlay('question', question, Boolean(config.get().format)),
         onText: (id, delta) => toOverlay('text', delta),
         onDone: () => {},
         onError: (message) => toOverlay('problem', message),
@@ -231,7 +232,9 @@ app.whenReady().then(() => {
     callback(source ? { video: source, audio: 'loopback' } : null);
   });
 
-  setup = createWindow({ width: 1000, height: 720, minWidth: 720, minHeight: 520, backgroundColor: '#0b0b0c' });
+  // The smallest size at which every screen fits without scrolling.
+  const size = { width: 840, height: 531 };
+  setup = createWindow({ ...size, minWidth: size.width, minHeight: size.height, useContentSize: true, backgroundColor: '#0b0b0c' });
   setup.on('close', (event) => {
     if (quitting || !overlay) return;
     event.preventDefault(); // the call goes on

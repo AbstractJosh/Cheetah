@@ -51,14 +51,17 @@ kbd { font: 12px/16px var(--mono); color: var(--secondary); padding: 0 4px; bord
 
 /* ---- Main window: landing pages, then settings ---- */
 .setup { min-height: 100vh; display: flex; flex-direction: column; }
-.setup .brand { display: flex; align-items: center; gap: 8px; padding: 24px 48px 0; font-size: 16px; line-height: 28px; font-weight: 600; }
+.setup .brand { display: flex; align-items: center; gap: 8px; padding: 24px 32px 0; font-size: 16px; line-height: 28px; font-weight: 600; }
+.setup .notice { display: flex; gap: 16px; margin-left: auto; padding: 4px 12px; border-radius: 8px; background: var(--card); font-size: 13px; line-height: 20px; font-weight: 400; }
+.setup:not([data-view="setup"]) .notice { display: none; }
 .setup main { display: none; flex: 1; }
 [data-view="welcome"] #welcome, [data-view="chatgpt"] #chatgpt { display: block; }
 [data-view="claude"] #claude, [data-view="setup"] #setup { display: grid; }
 .setup h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
 .setup .note { color: var(--secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
 .setup input[type="password"] { flex: 1; min-width: 0; height: 36px; padding: 0 12px; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-.setup input::placeholder { color: var(--muted); }
+.setup textarea { display: block; width: 100%; padding: 8px 12px; resize: none; font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.setup :is(input, textarea)::placeholder { color: var(--muted); }
 
 /* The scene: a cheetah crossing a low sun */
 .scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
@@ -70,50 +73,53 @@ kbd { font: 12px/16px var(--mono); color: var(--secondary); padding: 0 4px; bord
 [data-view="claude"] .sun { top: 76vh; right: auto; left: -8vw; }
 @keyframes run-in { from { transform: translateX(-40vw); opacity: 0; } }
 
-.landing { padding: 40px 48px 32px; }
+.landing { padding: 40px 32px 32px; }
 .landing h1 { max-width: 13em; font-size: clamp(36px, 5.7vw, 56px); line-height: 1.06; font-weight: 600; font-stretch: 90%; letter-spacing: -0.025em; text-wrap: balance; }
 .landing .lead { max-width: 30em; margin-top: 16px; color: var(--secondary); font-size: 18px; line-height: 26px; text-wrap: pretty; }
 .landing .actions { display: flex; align-items: center; gap: 12px 16px; margin-top: 28px; }
 .landing .actions + .problem { margin-top: 12px; }
-#claude { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-content: start; gap: 40px 64px; }
+#claude { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-content: start; gap: 40px 48px; padding: 24px 32px 16px; }
 #claude h1 { font-size: clamp(32px, 4vw, 40px); line-height: 1.1; }
 #claude > div .note { max-width: 32em; margin: 16px 0 24px; }
 .steps { display: grid; border-top: 1px solid var(--line); }
-.steps li { padding: 20px 0 24px; border-bottom: 1px solid var(--line); }
-.steps .note { margin: 4px 0 12px; }
-.steps .field { display: flex; gap: 8px; margin: 12px 0 8px; }
+.steps li { padding: 12px 0 16px; border-bottom: 1px solid var(--line); }
+.steps .note { margin: 4px 0 8px; }
+.steps .field { display: flex; gap: 8px; margin: 8px 0; }
 .steps #claude-status { margin: 0; font-size: 13px; }
 
-.settings { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 0 56px; padding: 24px 48px 32px; }
-.settings section { padding: 20px 0 28px; border-top: 1px solid var(--line); }
+.settings { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 0 40px; padding: 16px 32px 0; }
+/* The text box fills up its column, so both columns end at the same height. */
+.settings > :last-child, .settings section:has(#format) { display: flex; flex-direction: column; }
+.settings section:has(#format), .settings #format { flex: 1 0 auto; }
+.settings label.check > span { min-width: 0; }
+.settings #email { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings section { padding: 16px 0 20px; border-top: 1px solid var(--line); }
 .settings h2 { margin-bottom: 12px; }
 .settings .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; }
 .settings .row > :first-child { min-width: 0; }
-.settings .row + .row, .settings .row + label.check, .settings .row + .note, .settings details, .settings details + .note, .settings .slider + .note { margin-top: 16px; }
+.settings .row + .row, .settings .row + label.check, .settings .slider + .note { margin-top: 16px; }
+.settings #study { min-height: 0; margin-top: 8px; }
+.settings details { position: relative; margin-top: 8px; }
 .settings .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings .links { display: flex; gap: 16px; flex: none; }
-.settings .notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding: 12px 12px 12px 16px; border-radius: 12px; background: var(--card); }
 .settings summary { color: var(--secondary); border-radius: 4px; }
-.settings details > :not(summary) { margin-top: 12px; }
-.settings input[type="checkbox"], .settings input[type="radio"] { width: 16px; height: 16px; margin: 2px 0; flex: none; accent-color: var(--accent); }
+.setup input[type="checkbox"], .setup input[type="radio"] { width: 16px; height: 16px; margin: 2px 0; flex: none; accent-color: var(--accent); }
 .settings input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
-.settings label.check { display: flex; gap: 12px; }
+.setup label.check { display: flex; gap: 12px; }
 .settings .slider { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; }
 .settings .slider + .slider { margin-top: 16px; }
 .settings output { color: var(--secondary); font-variant-numeric: tabular-nums; }
-.settings .omitted { max-height: 160px; overflow-y: auto; font-size: 13px; }
+.settings .omitted { position: absolute; z-index: 1; bottom: calc(100% + 8px); left: 0; right: 0; max-height: 160px; overflow-y: auto; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); font-size: 13px; }
 .settings .omitted li { display: flex; justify-content: space-between; gap: 16px; padding: 2px 0; }
 .settings .omitted span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings .omitted span:last-child { flex: none; color: var(--muted); }
-.setup footer { display: none; position: sticky; bottom: 0; align-items: center; justify-content: flex-end; gap: 16px; padding: 16px 48px; border-top: 1px solid var(--line); background: var(--page); }
+.setup footer { display: none; position: sticky; bottom: 0; align-items: center; justify-content: flex-end; gap: 16px; min-height: 69px; padding: 14px 32px; border-top: 1px solid var(--line); background: var(--page); }
 [data-view="setup"] footer { display: flex; }
+.setup footer :is(p, label) { font-size: 13px; }
 .setup footer p { color: var(--secondary); }
+.setup .consent { margin-right: auto; opacity: 0.7; }
+.setup footer button { flex: none; }
 .setup .problem, .problem { color: var(--bad); }
-
-@media (max-width: 860px) {
-  #claude, .settings { grid-template-columns: minmax(0, 1fr); }
-  [data-view="claude"] .scene { display: none; }
-}
 
 /* ---- Overlay ---- */
 .overlay { height: 100vh; display: flex; flex-direction: column; border: 1px solid rgb(244 242 238 / 16%); background: #0f0f10; overflow: hidden; }
@@ -126,9 +132,10 @@ kbd { font: 12px/16px var(--mono); color: var(--secondary); padding: 0 4px; bord
 .overlay #question { color: var(--secondary); font-size: 13px; }
 .overlay #empty { color: var(--secondary); max-width: 26em; }
 .overlay #bullets { display: grid; gap: 8px; margin-top: 4px; overflow-wrap: anywhere; font-size: 15px; line-height: 22px; }
-.overlay #bullets li:first-child { margin-bottom: 4px; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
-.overlay #bullets li:not(:first-child) { padding-left: 16px; position: relative; }
-.overlay #bullets li:not(:first-child)::before { content: ""; position: absolute; left: 2px; top: 9px; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
+.overlay #bullets.as-written li { white-space: pre-wrap; }
+.overlay #bullets:not(.as-written) li:first-child { margin-bottom: 4px; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
+.overlay #bullets:not(.as-written) li:not(:first-child) { padding-left: 16px; position: relative; }
+.overlay #bullets:not(.as-written) li:not(:first-child)::before { content: ""; position: absolute; left: 2px; top: 9px; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
 .overlay code { font: 0.92em var(--mono); }
 .overlay #references { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; color: var(--muted); font: 12px/16px var(--mono); }
 .overlay .problem { margin-bottom: 8px; font-size: 13px; }

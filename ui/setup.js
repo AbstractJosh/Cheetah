@@ -68,6 +68,7 @@ function show(state) {
   el('silence').value = state.silenceMs;
   el('opacity').value = state.opacity;
   showSliders();
+  if (document.activeElement !== el('format')) el('format').value = state.format; // not while it is being typed in
   el('consented').checked = state.consented;
 
   const missing = nextStep(state);
@@ -136,6 +137,7 @@ el('sign-out').addEventListener('click', () => run('sign-out'));
 el('plan-notice-ok').addEventListener('click', () => run('change', 'planNoticeSeen', true));
 el('fast').addEventListener('change', change('fast', (input) => input.checked));
 el('consented').addEventListener('change', change('consented', (input) => input.checked));
+el('format').addEventListener('change', change('format', (input) => input.value.trim()));
 el('silence').addEventListener('input', showSliders);
 el('silence').addEventListener('change', change('silenceMs', (input) => Number(input.value)));
 el('opacity').addEventListener('input', showSliders);

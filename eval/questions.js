@@ -1,4 +1,5 @@
-// Checks that questions get answers and other talk is ignored. Usage: `npm run questions`.
+// Checks that questions get answers and other talk is ignored. Usage: `npm run questions`,
+// or `npm run questions -- "a script I can read out loud"` to check an answer format.
 // Sends 24 requests to each AI that is set up. Read the answers too: only their file references are checked.
 const { app, net } = require('electron');
 const { openAccount } = require('../src/account');
@@ -48,7 +49,7 @@ function badReferences(answer, project) {
 async function check(name, options, project) {
   const usage = [];
   const answerer = createAnswerer({
-    provider: name, projectText: project, fetch: (...args) => net.fetch(...args), onUsage: (use) => usage.push(use), ...options,
+    provider: name, projectText: project, format: process.argv[2], fetch: (...args) => net.fetch(...args), onUsage: (use) => usage.push(use), ...options,
   });
   await answerer.warm();
   const waiting = [...ANSWER.map((line) => [true, ...line]), ...SKIP.map((line) => [false, ...line])];

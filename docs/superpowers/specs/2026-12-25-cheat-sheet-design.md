@@ -23,8 +23,8 @@ every question, after the full text of the small files.
 - One unreadable file does not stop the others. A lost connection or a used-up plan stops the reading, says so, and
   offers to read the rest.
 - The rules about secrets still hold: excluded files stay excluded, known kinds of keys are blanked out of text before it
-  is sent and out of the notes. Keys inside documents and pictures cannot be blanked before sending, and the setup
-  screen says so.
+  is sent and out of the notes. Keys inside documents and pictures cannot be blanked before sending, and the README
+  says so.
 - Claude keys cannot read Office files; those are listed by name.
 
 ## Left out

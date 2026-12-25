@@ -10,16 +10,19 @@ function onlyReferences(line) {
   return /\w/.test(rest) ? [] : found.map((item) => item.replace(/[\s,]+$/, ''));
 }
 
-function readAnswer(text) {
+// `asWritten` is for answers in the user's own format: every line stays a line of its own, whatever it starts with.
+function readAnswer(text, asWritten = false) {
   const bullets = [];
-  for (const line of text.split('\n').map((part) => part.trim())) {
-    if (/^-(\s|$)/.test(line)) bullets.push(line.slice(1).trim());
+  for (const line of text.split('\n').map((part) => (asWritten ? part.trimEnd() : part.trim()))) {
+    if (asWritten) bullets.push(line);
+    else if (/^-(\s|$)/.test(line)) bullets.push(line.slice(1).trim());
     else if (line && bullets.length && !onlyReferences(line).length) bullets[bullets.length - 1] += ` ${line}`;
     else if (line) bullets.push(line);
   }
-  const references = onlyReferences(bullets.at(-1) ?? '');
-  if (references.length) bullets.pop();
-  return { bullets: bullets.filter(Boolean), references };
+  const lines = bullets.filter(Boolean);
+  const references = onlyReferences(lines.at(-1) ?? '');
+  if (references.length) lines.pop();
+  return { bullets: lines, references };
 }
 
 if (typeof module !== 'undefined') module.exports = { readAnswer };

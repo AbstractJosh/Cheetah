@@ -8,7 +8,12 @@
 </head>
 <body class="setup" data-view="loading">
   <div class="scene" aria-hidden="true"><div class="sun"></div><img class="cat" src="cat.svg" alt=""></div>
-  <header class="brand"><img src="mark.svg" alt="" width="46" height="28">Cheetah</header>
+  <header class="brand"><img src="mark.svg" alt="" width="46" height="28">Cheetah
+    <div id="plan-notice" class="notice" hidden>
+      <p>You're using your ChatGPT plan</p>
+      <button id="plan-notice-ok" class="link" type="button">Got it</button>
+    </div>
+  </header>
 
   <main id="welcome" class="landing">
     <h1>They ask about your project, you see the answer</h1>
@@ -62,10 +67,6 @@
     <div>
       <section aria-labelledby="ai-title">
         <h2 id="ai-title">Who answers</h2>
-        <div id="plan-notice" class="notice" hidden>
-          <p>You're using your ChatGPT plan</p>
-          <button id="plan-notice-ok" type="button">Got it</button>
-        </div>
         <div class="row">
           <label class="check"><input id="use-chatgpt" type="radio" name="provider" value="chatgpt"><span><span id="chatgpt-title"></span><br><span id="email" class="note"></span></span></label>
           <div class="links">
@@ -99,7 +100,6 @@
           <summary id="left-out-title"></summary>
           <ul id="omitted" class="omitted"></ul>
         </details>
-        <p class="note">Small text files go to the AI after nearly every pause in the call. It reads big files, documents and pictures once, when you open the folder, and uses its notes. Files named like passwords or keys are left out, but check for secrets inside the others.</p>
       </section>
     </div>
 
@@ -114,17 +114,18 @@
           <label for="opacity">Overlay opacity</label><output id="opacity-value" for="opacity"></output>
           <input id="opacity" type="range" min="0.4" max="1" step="0.05">
         </div>
-        <p class="note">If a question is missed, press <kbd>Ctrl</kbd> <kbd>Space</kbd> to answer the last thing said. The overlay is an ordinary window, so people see it if you share your whole screen.</p>
+        <p class="note">Missed a question? Press <kbd>Ctrl</kbd> <kbd>Space</kbd><br>People see the overlay if you share your whole screen</p>
       </section>
 
-      <section aria-labelledby="before-title">
-        <h2 id="before-title">Before you start</h2>
-        <label class="check"><input id="consented" type="checkbox"><span>I've checked that AI help is allowed in this interview, and that people on the call agree to their speech being processed.</span></label>
+      <section>
+        <h2><label for="format">Answer format</label></h2>
+        <textarea id="format" rows="1" maxlength="1000" placeholder="For example: a script I can read out loud"></textarea>
       </section>
     </div>
   </main>
 
   <footer>
+    <label class="check consent"><input id="consented" type="checkbox"><span>AI help is allowed, and people agree to their speech being processed</span></label>
     <p id="next" role="status"></p>
     <button id="start" class="primary" type="button">Start listening</button>
   </footer>

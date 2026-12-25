@@ -35,6 +35,8 @@ API key.
 - If it misses a question, press **Ctrl+Space**.
 - The three spots at the top left fill with the loudness of the call. If they stay dark while people talk,
   the call is playing through a different device than your default Windows output.
+- Answers are short bullets. If you want something else, such as a numbered list or a script to read out loud, say so under
+  **Answer format** in the settings.
 - If it answers too early or too late, change **Wait after someone stops talking** in the settings.
 
 ## Big files, documents and pictures
@@ -54,7 +56,7 @@ what does not fit there, once, and writes a cheat sheet for itself: big text fil
 |---|---|
 | Call audio | Nowhere. Speech becomes text on your PC and the audio is not saved |
 | Text of what was said (the last remark plus about a minute before it) | OpenAI, or Anthropic if you use a Claude key |
-| Text of your small project files, and the AI's notes on the others | The same, after nearly every pause in the conversation |
+| Text of your small project files, the AI's notes on the others, and your answer format | The same, after nearly every pause in the conversation |
 | Big text files, documents and pictures in your project | The same, once, when you open the folder and again when they change |
 | Your sign-in or Claude key | Stored encrypted on your PC, sent only to OpenAI or Anthropic |
 

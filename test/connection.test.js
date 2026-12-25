@@ -48,6 +48,21 @@ test('questions go to the AI, plan and folder chosen right now', async () => {
   assert.equal(made.length, 4, 'nothing is rebuilt without a reason');
 });
 
+test('a new answer format is used from the next question, with either AI', async () => {
+  const { settings, secrets, ask, open, made } = setup();
+  await open('A');
+  secrets.claudeKey = 'key';
+  for (const provider of ['chatgpt', 'claude']) {
+    settings.provider = provider;
+    for (const format of ['', 'a script']) {
+      settings.format = format;
+      await ask();
+      assert.equal(made.at(-1).provider, provider);
+      assert.equal(made.at(-1).format, format);
+    }
+  }
+});
+
 test('a removed key or a sign-out stops questions at once, saying what to do', async () => {
   const { settings, secrets, state, ask, open, connection } = setup();
   await assert.rejects(ask(), { message: 'Choose your project folder first' });

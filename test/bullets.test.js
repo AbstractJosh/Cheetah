@@ -35,3 +35,12 @@ test('references on a line of their own are set apart even without a dash', () =
     bullets: ['Mean error is 0.14 m.'], references: ['docs/report.pdf p. 2', 'docs/report.pdf p. 1'],
   });
 });
+
+test('an answer in the user\'s own format keeps its lines as written', () => {
+  const script = 'So, we picked SQLite.\n\nIt needs no server.\n  - not even locally\n`src/db.js:4-9`';
+  assert.deepEqual(readAnswer(script, true), {
+    bullets: ['So, we picked SQLite.', 'It needs no server.', '  - not even locally'], references: ['src/db.js:4-9'],
+  });
+  assert.deepEqual(readAnswer('1. One\n2. Two', true), { bullets: ['1. One', '2. Two'], references: [] });
+  assert.deepEqual(readAnswer('', true), { bullets: [], references: [] });
+});

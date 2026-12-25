@@ -2,6 +2,7 @@ const el = (id) => document.getElementById(id);
 const NO_AUDIO_MS = 15_000;
 
 let answer = '';
+let asWritten = false; // the answer follows the user's own format, not our bullets
 let ready = false;
 let thinking = false; // the user pressed "Answer now" and nothing has come back yet
 let soundProblem = false;
@@ -33,8 +34,9 @@ function fill(node, text) {
 }
 
 function showAnswer() {
-  const { bullets, references } = readAnswer(answer);
+  const { bullets, references } = readAnswer(answer, asWritten);
   const list = el('bullets');
+  list.classList.toggle('as-written', asWritten);
   while (list.children.length > bullets.length) list.lastChild.remove();
   bullets.forEach((text, i) => {
     const item = list.children[i] ?? list.appendChild(document.createElement('li'));
@@ -70,13 +72,14 @@ cheetah.on('thinking', () => {
   showProblem();
   showStatus();
 });
-cheetah.on('question', (question) => {
+cheetah.on('question', (question, ownFormat) => {
   thinking = false;
   showProblem();
   showStatus();
   el('empty').hidden = true;
   el('question').textContent = question;
   answer = '';
+  asWritten = ownFormat;
   showAnswer();
   el('question').parentElement.scrollTop = 0;
 });
