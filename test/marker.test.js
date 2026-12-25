@@ -27,6 +27,10 @@ test('question line is separated from streamed answer text', () => {
     { skipped: false, q: 'Why SQLite?', text: '- simple' });
 });
 
+test('a space before the colon still counts, as French writes it', () => {
+  assert.deepEqual(run(['Q ', ': la connexion\n- texte']), { skipped: false, q: 'la connexion', text: '- texte' });
+});
+
 test('leading blank lines before the marker are ignored', () => {
   assert.deepEqual(run(['\n', '\nQ: Why?\n- a']), { skipped: false, q: 'Why?', text: '- a' });
 });

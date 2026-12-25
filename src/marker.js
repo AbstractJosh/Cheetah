@@ -4,7 +4,7 @@ function createMarkerParser({ onSkip, onQuestion, onText }) {
   let state = 'waiting'; // waiting | answering | skipped
 
   function decide(line) {
-    const question = /^Q:\s*(.+)$/.exec(line.trim());
+    const question = /^Q\s*:\s*(.+)$/.exec(line.trim());
     if (question) {
       state = 'answering';
       onQuestion(question[1]);

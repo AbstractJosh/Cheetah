@@ -63,6 +63,17 @@ test('a new answer format is used from the next question, with either AI', async
   }
 });
 
+test('a new language is used from the next question', async () => {
+  const { settings, ask, open, made } = setup();
+  settings.language = 'en';
+  await open('A');
+  await ask();
+  settings.language = 'de';
+  await ask();
+  await ask();
+  assert.deepEqual(made.map(({ language }) => language), ['en', 'de']);
+});
+
 test('a removed key or a sign-out stops questions at once, saying what to do', async () => {
   const { settings, secrets, state, ask, open, connection } = setup();
   await assert.rejects(ask(), { message: 'Choose your project folder first' });
