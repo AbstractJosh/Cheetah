@@ -37,6 +37,20 @@ test('call audio goes in and an answer comes out', async () => {
   assert.deepEqual(seen, ['Why SQLite?', '- one user', 'done']);
 });
 
+test('when recognition has stopped for good, the user is told what to do', async () => {
+  const seen = [];
+  const stopped = Object.assign(new Error('Close Cheetah and open it again'), { stopped: true });
+  const session = createSession({
+    openSpeech: () => ({ push() {}, read: () => Promise.reject(stopped), end() {} }),
+    answerer: {}, onQuestion() {}, onText() {}, onDone() {}, onError: (message) => seen.push(message),
+  });
+  for (let at = 0; at < 600; at += 20) session.audio(chunk(true));
+  await session.force();
+  for (let at = 0; at < 600; at += 20) session.audio(chunk(false));
+  await settle();
+  assert.deepEqual(seen, ['Close Cheetah and open it again', 'Close Cheetah and open it again']);
+});
+
 test('answer now uses words still being spoken', async () => {
   const { session, hear, asks } = setup(['So why did you']);
   hear(true, 600);

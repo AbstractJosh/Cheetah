@@ -32,8 +32,12 @@ function createSpeechModels({ dir, fetch, onChange, modelFor = languages.modelFo
   const downloads = new Map(); // model -> { percent, problem, controller }. `percent` is null unless it is running.
 
   // Left by a Cheetah that was closed halfway.
-  for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
-    if (name.endsWith(UNFINISHED)) fs.rmSync(path.join(dir, name), REMOVE);
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (name.endsWith(UNFINISHED)) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+    }
+  } catch {
+    // Nothing downloaded yet, or in use by another program. It never counts as ready, and the next start tries again.
   }
 
   const home = (model) => (model.bundled ? MODEL_DIR : path.join(dir, model.name));

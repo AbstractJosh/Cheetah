@@ -1,5 +1,5 @@
 const { createPauseDetector } = require('./pause');
-const { createTranscriber } = require('./transcriber');
+const { createTranscriber, explain } = require('./transcriber');
 const { createEngine } = require('./engine');
 
 const LULL_MS = 200;
@@ -32,8 +32,8 @@ function createSession({ openSpeech, answerer, silenceMs, ...callbacks }) {
     async force() {
       try {
         engine.force(await transcriber.current());
-      } catch {
-        callbacks.onError('Some speech could not be recognised');
+      } catch (error) {
+        callbacks.onError(explain(error));
       }
     },
     setSilence: detector.setSilence,

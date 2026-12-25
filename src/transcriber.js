@@ -55,6 +55,8 @@ const atOnce = (recognize) => () => {
   return { push: (pcm) => { chunks.push(pcm); }, read: () => recognize(toSamples(chunks)), end() {} };
 };
 
+const explain = (error) => (error.stopped ? error.message : 'Some speech could not be recognised');
+
 function createTranscriber({ openSpeech, onFinal, onError }) {
   let speech = null; // what was said since the last commit
   let closed = false;
@@ -81,7 +83,7 @@ function createTranscriber({ openSpeech, onFinal, onError }) {
       const result = knownText === undefined ? read(said) : queue.then(() => knownText);
       queue = result.then(
         (text) => { if (!closed) onFinal(text, segment); },
-        () => { if (!closed) onError('Some speech could not be recognised'); },
+        (error) => { if (!closed) onError(explain(error)); },
       ).finally(said.end);
     },
 
@@ -98,4 +100,4 @@ function createTranscriber({ openSpeech, onFinal, onError }) {
   };
 }
 
-module.exports = { atOnce, createTranscriber, loadRecognizer, MODEL_DIR, MODEL_NAME, modelFiles, SAMPLE_RATE, tidy, toSamples };
+module.exports = { atOnce, createTranscriber, explain, loadRecognizer, MODEL_DIR, MODEL_NAME, modelFiles, SAMPLE_RATE, tidy, toSamples };

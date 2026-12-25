@@ -41,6 +41,11 @@ function updateLine({ version, percent, waiting, problem }) {
   return problem ?? `Cheetah ${version} is out`;
 }
 
+// Not while the user is changing it: a download brings a new state every second.
+function keep(id, value) {
+  if (document.activeElement !== el(id)) el(id).value = value;
+}
+
 function show(state) {
   last = state;
   const connected = state.signedIn || state.hasClaudeKey;
@@ -95,7 +100,7 @@ function show(state) {
   }));
 
   if (!el('language').options.length) el('language').append(...state.languages.map(({ code, name }) => new Option(name, code)));
-  el('language').value = state.language;
+  keep('language', state.language);
   el('language').disabled = state.inCall;
   const [speechText, speechButton, speechAction] = speechLine(state);
   el('speech').hidden = !speechText;
@@ -104,10 +109,10 @@ function show(state) {
   el('speech-button').textContent = speechButton;
   el('speech-button').dataset.action = speechAction;
 
-  el('silence').value = state.silenceMs;
-  el('opacity').value = state.opacity;
+  keep('silence', state.silenceMs);
+  keep('opacity', state.opacity);
   showSliders();
-  if (document.activeElement !== el('format')) el('format').value = state.format; // not while it is being typed in
+  keep('format', state.format);
   el('consented').checked = state.consented;
 
   const missing = nextStep(state);

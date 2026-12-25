@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -163,6 +164,22 @@ test('leftovers of a closed app are removed and do not count', (t) => {
   });
   assert.equal(models.state('de').ready, false);
   assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test('leftovers that another program holds on to do not stop Cheetah from starting', async (t) => {
+  let holder;
+  const { models } = setup(t, {
+    before(folder) {
+      const cwd = path.join(folder, 'shared.new');
+      fs.mkdirSync(cwd);
+      holder = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd }); // Windows keeps a folder that is in use
+    },
+  });
+  assert.equal(models.state('de').ready, false);
+  holder.kill();
+  await new Promise((resolve) => holder.on('exit', resolve));
+  await models.download('de');
+  assert.equal(models.state('de').ready, true);
 });
 
 test('a model with a missing or shortened file is not ready, and downloading repairs it', async (t) => {
