@@ -57,7 +57,7 @@ let call = null;
 let quitting = false;
 
 function createWindow(options) {
-  return new BrowserWindow({
+  const win = new BrowserWindow({
     show: false,
     backgroundColor: '#0f0f10',
     title: 'Cheetah',
@@ -65,6 +65,9 @@ function createWindow(options) {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
     ...options,
   });
+  // Exclude both settings and the overlay from screen shares before either is shown.
+  if (process.platform === 'win32') win.setContentProtection(true);
+  return win;
 }
 
 // ---- Setup screen ----

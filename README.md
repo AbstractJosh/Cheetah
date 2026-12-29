@@ -17,12 +17,14 @@ right away, and **25 other languages** after a download of about 680 MB. See [La
 
 - **Ask first.** Only use Cheetah where AI help is allowed, and where people agree to their speech being processed.
   It asks you to confirm this before it starts.
-- **It is not hidden.** The overlay is an ordinary window. If you share your whole screen, people see it.
+- **Check your screen share.** Cheetah asks Windows to keep the overlay and settings window out of screen shares
+  while you still see both. Some apps may show them, and Windows 10 versions before 2004 may show a black box.
+  For a presentation, share just the slide show window and check the preview.
 - **It can be wrong.** Answers come from an AI reading your files. Check the file references when it matters.
 
 ## Install
 
-1. Download `Cheetah-Setup-1.2.0.exe` from the [latest release](https://github.com/AbstractJosh/Cheetah/releases/latest) and run it.
+1. Download `Cheetah-Setup-1.2.1.exe` from the [latest release](https://github.com/AbstractJosh/Cheetah/releases/latest) and run it.
 2. Windows may say "Windows protected your PC", because the installer is not signed by a paid publisher
    certificate. Choose **More info**, then **Run anyway**, but only if you got the file from someone you trust.
 3. Press **Continue with ChatGPT** and approve Cheetah on OpenAI's page, or press **Use Claude** and follow the steps.
