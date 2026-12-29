@@ -1,4 +1,3 @@
-const el = (id) => document.getElementById(id);
 const NO_AUDIO_MS = 15_000;
 
 let answer = '';
@@ -6,11 +5,13 @@ let asWritten = false; // the answer follows the user's own format, not our bull
 let ready = false;
 let thinking = false; // the user pressed "Answer now" and nothing has come back yet
 let soundProblem = false;
+let shortcutProblem = false;
 let heardAudio = false;
 let listeningSince = null;
 
 function showProblem(message) {
   soundProblem = false;
+  shortcutProblem = false;
   el('problem').textContent = message ?? '';
   el('problem').hidden = !message;
 }
@@ -23,48 +24,26 @@ function showStatus() {
 }
 setInterval(showStatus, 1000);
 
-// `code` becomes monospace. Built from text nodes, so nothing in an answer can act as HTML.
-function fill(node, text) {
-  node.replaceChildren(...text.split('`').map((part, i) => {
-    if (i % 2 === 0) return document.createTextNode(part);
-    const code = document.createElement('code');
-    code.textContent = part;
-    return code;
-  }));
-}
-
-function showAnswer() {
-  const { bullets, references } = readAnswer(answer, asWritten);
-  const list = el('bullets');
-  list.classList.toggle('as-written', asWritten);
-  while (list.children.length > bullets.length) list.lastChild.remove();
-  bullets.forEach((text, i) => {
-    const item = list.children[i] ?? list.appendChild(document.createElement('li'));
-    if (item.dataset.text === text) return;
-    item.dataset.text = text;
-    fill(item, text);
-  });
-  el('references').replaceChildren(...references.map((text) => {
-    const item = document.createElement('span');
-    item.textContent = text;
-    return item;
-  }));
-}
-
 cheetah.on('project', (name) => { el('empty').textContent = `Answers from ${name} appear here when someone asks about it`; });
 cheetah.on('provider', (provider) => {
   el('provider').textContent = provider === 'claude' ? 'Using your Claude API key' : 'Using ChatGPT plan';
   el('usage').hidden = provider === 'claude';
 });
-cheetah.on('no-shortcut', () => {
-  el('shortcut').hidden = true;
-  el('now').classList.add('plain');
-  showProblem('Ctrl+Space is in use. Click "Answer now" instead.');
+cheetah.on('shortcuts', (shortcuts) => {
+  for (const { button, keys, works } of shortcuts) {
+    el(button).classList.toggle('plain', !works);
+    el(button).title = works ? `${el(button).dataset.hint} (${keys})` : el(button).dataset.hint;
+    el(button).querySelector('kbd').textContent = keys;
+  }
+  const taken = shortcuts.filter(({ works }) => !works).map(({ keys }) => keys).join(' and ');
+  if (taken) showProblem(`Another app uses ${taken}. Click the button instead, or choose other keys in the settings.`);
+  else if (shortcutProblem) showProblem();
+  shortcutProblem = Boolean(taken);
 });
 cheetah.on('ready', () => {
   ready = true;
   listeningSince = Date.now();
-  if (!el('problem').textContent.startsWith('Ctrl+Space')) showProblem();
+  if (!shortcutProblem) showProblem();
   showStatus();
 });
 cheetah.on('thinking', () => {
@@ -78,14 +57,15 @@ cheetah.on('question', (question, ownFormat) => {
   showStatus();
   el('empty').hidden = true;
   el('question').textContent = question;
+  el('pop-out').hidden = false;
   answer = '';
   asWritten = ownFormat;
-  showAnswer();
+  showAnswer(answer, asWritten);
   el('question').parentElement.scrollTop = 0;
 });
 cheetah.on('text', (delta) => {
   answer += delta;
-  showAnswer();
+  showAnswer(answer, asWritten);
 });
 cheetah.on('problem', (message) => {
   thinking = false;
@@ -94,6 +74,7 @@ cheetah.on('problem', (message) => {
 });
 
 el('now').addEventListener('click', cheetah.answerNow);
+el('pop-out').addEventListener('click', cheetah.popOut);
 el('setup').addEventListener('click', cheetah.openSetup);
 el('close').addEventListener('click', cheetah.close);
 el('usage').addEventListener('click', () => cheetah.openPage('usage'));

@@ -101,6 +101,24 @@ function createSpeechModels({ dir, fetch, onChange, modelFor = languages.modelFo
     },
 
     cancel: (code) => downloads.get(modelFor(code))?.controller.abort(),
+
+    // Every download on this PC, whole or damaged, with those of `codes` it serves.
+    downloaded: (codes) => [...Map.groupBy(codes, modelFor)]
+      .filter(([model]) => !model.bundled && fs.existsSync(home(model)))
+      .map(([model, served]) => ({ codes: served, megabytes: Math.round(bytesOf(model) / 1e6) })),
+
+    async remove(code) {
+      const model = modelFor(code);
+      if (model.bundled || running(model) || !fs.existsSync(home(model))) return;
+      const folder = `${home(model)}.deleted${UNFINISHED}`;
+      try {
+        await fs.promises.rm(folder, REMOVE);
+        await move(home(model), folder); // first, so that one in use stays whole
+      } catch {
+        throw new Error('Another program is using that download. Try again later');
+      }
+      await fs.promises.rm(folder, REMOVE).catch(() => {}); // the next start tries again
+    },
   };
 }
 

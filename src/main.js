@@ -5,12 +5,13 @@ const { openAccount } = require('./account');
 const { checkClaudeKey } = require('./answerer');
 const { createConnection } = require('./connection');
 const { LANGUAGES } = require('./languages');
-const { placeOverlay } = require('./placement');
+const { attached, follow, placeBeside, placeOverlay, snap } = require('./placement');
 const { createSession } = require('./session');
 const { createSpeechModels } = require('./speech-models');
 const { openNotes } = require('./study');
 const { loadRecognizer } = require('./transcriber');
 const { createUpdates } = require('./updates');
+const { isShortcut, showKeys } = require('../ui/shortcut');
 
 const UI = path.join(__dirname, '..', 'ui');
 // The only web pages the windows may open.
@@ -34,15 +35,21 @@ const CHANGEABLE = {
   askUpdates: yesNo,
   silenceMs: between(300, 1500),
   opacity: between(0.4, 1),
+  snapPx: between(0, 60),
+  answerKeys: isShortcut,
+  popOutKeys: isShortcut,
+  printedKeys: (value) => typeof value === 'object' && value !== null && Object.entries(value).every(([key, name]) => isShortcut(key) && typeof name === 'string' && name.length <= 3),
+  showInShares: yesNo,
   format: (value) => typeof value === 'string' && value.length <= 1000,
 };
 
 const { config, chatgpt } = openAccount();
+const notes = openNotes(path.join(app.getPath('userData'), 'notes.json'));
 const connection = createConnection({
   config,
   chatgpt,
   fetch: chromiumFetch,
-  cache: openNotes(path.join(app.getPath('userData'), 'notes.json')),
+  cache: notes,
   onProjectChange: () => toSetup('refresh'),
 });
 const speechModels = createSpeechModels({
@@ -53,7 +60,10 @@ const speechModels = createSpeechModels({
 const updates = createUpdates({ updater: autoUpdater, inCall: () => overlay !== null, onChange: () => toSetup('refresh') });
 let setup;
 let overlay = null;
+let overlayWas; // its bounds when the docked answers last followed it
 let call = null;
+let shown = null; // the answer on the overlay
+const popouts = []; // answers kept in windows of their own, oldest first
 let quitting = false;
 
 function createWindow(options) {
@@ -65,9 +75,13 @@ function createWindow(options) {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
     ...options,
   });
-  // Exclude both settings and the overlay from screen shares before either is shown.
-  if (process.platform === 'win32') win.setContentProtection(true);
+  applyShares(win); // before it is shown
   return win;
+}
+
+// Windows leaves protected windows out of screen shares.
+function applyShares(win) {
+  if (process.platform === 'win32') win.setContentProtection(!config.get().showInShares);
 }
 
 // ---- Setup screen ----
@@ -89,6 +103,9 @@ function setupState() {
     study,
     languages: LANGUAGES,
     speech: speechModels.state(settings.language),
+    downloads: speechModels.downloaded(LANGUAGES.map(({ code }) => code)),
+    notes: notes.files(),
+    notesSize: notes.size(),
     projectLoading: loading,
     projectProblem: problem,
     inCall: overlay !== null,
@@ -113,9 +130,12 @@ handle('state', () => {});
 handle('change', (name, value) => {
   if (!Object.hasOwn(CHANGEABLE, name) || !CHANGEABLE[name](value)) throw new Error('That setting is not valid');
   if (name === 'language' && overlay) throw new Error('Change the language after the call');
+  if (Object.hasOwn(SHORTCUTS, name)) checkFree(name, value);
   config.set({ [name]: value });
-  overlay?.setOpacity(config.get().opacity);
+  for (const win of [overlay, ...popouts.map((popout) => popout.win)]) win?.setOpacity(config.get().opacity);
   call?.setSilence(config.get().silenceMs);
+  if (Object.hasOwn(SHORTCUTS, name) && overlay) registerShortcuts();
+  if (name === 'showInShares') BrowserWindow.getAllWindows().forEach(applyShares);
   showProvider();
   if (name === 'provider') connection.study(); // the other AI may read what this one could not
   if (name === 'askUpdates' && value) updates.check();
@@ -145,6 +165,15 @@ handle('claude-key', async (key) => {
 handle('update', () => { updates.install(); });
 handle('download-speech', () => { speechModels.download(config.get().language); });
 handle('cancel-speech', () => speechModels.cancel(config.get().language));
+handle('delete-speech', async (code) => {
+  if (overlay && speechModels.folder(code) === speechModels.folder(config.get().language)) throw new Error('This call uses that language. Delete it after the call');
+  if (await confirmDelete('Delete this language download?', 'You can download it again.')) await speechModels.remove(code);
+});
+handle('delete-notes', async (about) => {
+  if (about) return notes.remove(about);
+  const detail = 'This deletes the notes on every project. Cheetah makes new ones the next time you open a folder with big files or documents, which uses some of your plan.\n\nThe folder that is open now keeps its notes until you close Cheetah.';
+  if (await confirmDelete('Delete the notes on your project files?', detail)) notes.clear();
+});
 handle('study', () => { connection.study(); });
 handle('skip-study', () => connection.skipStudy());
 handle('choose-folder', async () => {
@@ -162,6 +191,11 @@ handle('start', () => {
   setup.hide();
 });
 
+async function confirmDelete(message, detail) {
+  const { response } = await dialog.showMessageBox(setup, { type: 'warning', title: 'Cheetah', message, detail, buttons: ['Delete', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true });
+  return response === 0;
+}
+
 // ---- Overlay and call ----
 
 function toOverlay(name, ...args) {
@@ -172,10 +206,10 @@ function showProvider() {
   toOverlay('provider', config.get().provider);
 }
 
-async function openOverlay() {
-  const areas = [screen.getPrimaryDisplay(), ...screen.getAllDisplays()].map((display) => display.workArea);
-  overlay = createWindow({
-    ...placeOverlay(config.get().bounds, areas),
+// The overlay and the answers popped out of it are the same kind of window.
+function createFloating(bounds) {
+  const win = createWindow({
+    ...bounds,
     minWidth: 360,
     minHeight: 200,
     frame: false,
@@ -183,10 +217,19 @@ async function openOverlay() {
     focusable: false, // clicking or updating it must not take the keyboard away from the call
     opacity: config.get().opacity,
   });
-  overlay.setSkipTaskbar(false);
+  win.setSkipTaskbar(false);
+  return win;
+}
+
+async function openOverlay() {
+  const areas = [screen.getPrimaryDisplay(), ...screen.getAllDisplays()].map((display) => display.workArea);
+  overlay = createFloating(placeOverlay(config.get().bounds, areas));
+  overlayWas = overlay.getBounds();
   const remember = () => config.set({ bounds: overlay.getBounds() });
   overlay.on('moved', remember);
   overlay.on('resized', remember);
+  overlay.on('move', dockPopouts);
+  overlay.on('resize', dockPopouts);
   overlay.on('closed', () => {
     overlay = null;
     app.quit();
@@ -199,7 +242,7 @@ async function startCall() {
   await openOverlay();
   toOverlay('project', path.basename(config.get().projectDir));
   showProvider();
-  if (!globalShortcut.register('Control+Space', answerNow)) toOverlay('no-shortcut');
+  registerShortcuts();
 
   const { language } = config.get();
   let openSpeech;
@@ -218,8 +261,15 @@ async function startCall() {
         openSpeech,
         answerer: connection,
         silenceMs: config.get().silenceMs,
-        onQuestion: (id, question) => toOverlay('question', question, Boolean(config.get().format)),
-        onText: (id, delta) => toOverlay('text', delta),
+        onQuestion: (id, question) => {
+          shown = { question, ownFormat: Boolean(config.get().format), text: '' };
+          toOverlay('question', question, shown.ownFormat);
+        },
+        onText: (id, delta) => {
+          shown.text += delta;
+          toOverlay('text', delta);
+          fillPopout(popouts.find(({ answer }) => answer === shown)); // popped out before it was complete
+        },
         onDone: () => {},
         onError: (message) => toOverlay('problem', message),
       });
@@ -231,15 +281,102 @@ async function startCall() {
   }
 }
 
+// ---- Shortcuts ----
+
+// Setting -> its button on the overlay and what it does.
+const SHORTCUTS = { answerKeys: ['now', answerNow], popOutKeys: ['pop-out', popOut] };
+
+function registerShortcuts() {
+  globalShortcut.unregisterAll();
+  toOverlay('shortcuts', Object.entries(SHORTCUTS).map(([setting, [button, work]]) => {
+    const keys = config.get()[setting];
+    return { button, keys: showKeys(keys, config.get().printedKeys), works: isShortcut(keys) && globalShortcut.register(keys, work) };
+  }));
+}
+
+function checkFree(setting, keys) {
+  if (Object.keys(SHORTCUTS).some((other) => other !== setting && config.get()[other] === keys)) throw new Error(`Cheetah already uses ${showKeys(keys, config.get().printedKeys)}`);
+  if (globalShortcut.isRegistered(keys)) return; // it is this shortcut already
+  if (!globalShortcut.register(keys, () => {})) throw new Error(`Another app uses ${showKeys(keys, config.get().printedKeys)}. Choose other keys`);
+  globalShortcut.unregister(keys);
+}
+
 function answerNow() {
   if (!call) return;
   toOverlay('thinking');
   call.force();
 }
 
+// ---- Popped-out answers ----
+
+function fillPopout(popout) {
+  popout?.win.webContents.send('event:answer', popout.answer);
+}
+
+// Docked answers move along with the overlay.
+function dockPopouts() {
+  const now = overlay.getBounds();
+  const { workArea } = screen.getDisplayMatching(now);
+  for (const popout of popouts.filter(({ docked }) => docked)) {
+    popout.bounds = follow(popout.bounds, overlayWas, now, workArea, boundsOfOthers(popout));
+    popout.win.setBounds(popout.bounds);
+  }
+  overlayWas = now;
+}
+
+const boundsOfOthers = (popout) => popouts.filter((other) => other !== popout).map(({ bounds }) => bounds);
+
+// After the user moved or resized one: those that touch the overlay, directly or through each other, are docked to it.
+function redock() {
+  const group = attached(overlay.getBounds(), popouts);
+  for (const popout of popouts) popout.docked = group.includes(popout);
+}
+
+function snapWhileDragged(popout) {
+  const { win } = popout;
+  let grip = null; // where on the window the pointer holds it
+  win.on('will-move', (event) => {
+    event.preventDefault();
+    const pointer = screen.getCursorScreenPoint();
+    const { x, y } = win.getBounds();
+    grip ??= { x: pointer.x - x, y: pointer.y - y };
+    // From the pointer: the position Windows suggests goes on from the snapped spot, so the window would never come loose.
+    const free = { ...popout.bounds, x: pointer.x - grip.x, y: pointer.y - grip.y };
+    popout.bounds = snap(free, [overlay.getBounds(), ...boundsOfOthers(popout)], config.get().snapPx);
+    win.setBounds(popout.bounds);
+  });
+  win.on('moved', () => {
+    grip = null;
+    redock();
+  });
+  win.on('resized', () => {
+    popout.bounds = win.getBounds();
+    redock();
+  });
+}
+
+async function popOut() {
+  if (!shown || popouts.some(({ answer }) => answer === shown)) return;
+  const beside = overlay.getBounds();
+  const bounds = placeBeside(beside, beside, screen.getDisplayMatching(beside).workArea, boundsOfOthers());
+  const win = createFloating(bounds);
+  const popout = { win, answer: shown, bounds, docked: true };
+  popouts.push(popout);
+  snapWhileDragged(popout);
+  win.on('closed', () => popouts.splice(popouts.indexOf(popout), 1));
+  await win.loadFile(path.join(UI, 'popout.html'));
+  if (win.isDestroyed()) return;
+  fillPopout(popout);
+  win.showInactive();
+}
+
 ipcMain.on('audio', (event, buffer) => call?.audio(Buffer.from(buffer)));
 ipcMain.on('answer-now', answerNow);
-ipcMain.on('open-setup', () => setup.show());
+ipcMain.on('pop-out', popOut);
+ipcMain.on('open-setup', () => {
+  toSetup('settings');
+  setup.show();
+});
 ipcMain.on('open-page', (event, name) => { if (Object.hasOwn(PAGES, name)) shell.openExternal(PAGES[name]); });
 ipcMain.on('close', () => app.quit());
 
@@ -258,7 +395,7 @@ app.whenReady().then(() => {
   });
 
   // The smallest size at which every screen fits without scrolling.
-  const size = { width: 840, height: 557 };
+  const size = { width: 840, height: 540 };
   setup = createWindow({ ...size, minWidth: size.width, minHeight: size.height, useContentSize: true, backgroundColor: '#0b0b0c' });
   setup.on('close', (event) => {
     if (quitting || !overlay) return;

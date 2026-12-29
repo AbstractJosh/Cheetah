@@ -1,7 +1,8 @@
 const el = (id) => document.getElementById(id);
 const plural = (count, one, many = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
 
-let page = null; // 'chatgpt' or 'claude' while connecting an account; otherwise the state decides
+let page = null; // 'chatgpt' or 'claude' while connecting an account, or 'settings'; otherwise the state decides
+let recording = null; // the shortcut button that waits for new keys
 let signInAttempt = 0;
 let last = null; // the latest state
 let updateLater = false; // "Not now" lasts until Cheetah starts again
@@ -46,6 +47,57 @@ function keep(id, value) {
   if (document.activeElement !== el(id)) el(id).value = value;
 }
 
+function deleteButton(name, ...action) {
+  const button = el('delete').content.firstElementChild.cloneNode(true);
+  button.title = `Delete ${name}`;
+  button.setAttribute('aria-label', button.title);
+  button.addEventListener('click', () => run(...action));
+  return button;
+}
+
+function textIn(tag, text, className = '') {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  return node;
+}
+
+let storedBefore = '';
+function showStorage({ downloads, notes, notesSize, languages }) {
+  const now = JSON.stringify([downloads, notes, notesSize]);
+  if (now === storedBefore) return; // keeps the keyboard focus during a download
+  storedBefore = now;
+
+  el('downloads').replaceChildren(...downloads.map(({ codes, megabytes }) => {
+    const name = codes.length === 1 ? languages.find(({ code }) => code === codes[0]).name : `${codes.length} European languages`;
+    const row = textIn('div', '', 'row');
+    const about = textIn('p', `${name} `);
+    about.append(textIn('span', `${megabytes} MB`, 'note'));
+    row.append(about, deleteButton(name, 'delete-speech', codes[0]));
+    return row;
+  }));
+
+  el('notes').hidden = !notes.length;
+  const size = notesSize < 1e6 ? `${Math.ceil(notesSize / 1000)} KB` : `${(notesSize / 1e6).toFixed(1)} MB`;
+  el('notes-title').replaceChildren(`Notes on ${plural(notes.length, 'project file')} `, textIn('span', size, 'note'));
+  el('notes').querySelector(':scope > button')?.remove();
+  el('notes').append(deleteButton('all notes', 'delete-notes'));
+  el('note-files').replaceChildren(...notes.map((about) => {
+    const name = about.path ?? 'Notes from an older version';
+    const item = document.createElement('li');
+    item.title = about.path ? `${about.project}\n${about.path}` : 'They get their names when you open their folder again';
+    item.append(textIn('span', name), textIn('span', about.project?.split(/[\\/]/).at(-1) ?? ''), deleteButton(`the notes on ${name}`, 'delete-notes', about));
+    return item;
+  }));
+  el('nothing-stored').hidden = Boolean(downloads.length || notes.length);
+}
+
+function showShortcuts() {
+  for (const button of document.querySelectorAll('[data-shortcut]')) {
+    button.textContent = button === recording ? 'Press the keys' : showKeys(last[button.dataset.shortcut], last.printedKeys);
+  }
+}
+
 function show(state) {
   last = state;
   const connected = state.signedIn || state.hasClaudeKey;
@@ -59,7 +111,7 @@ function show(state) {
   el('update-text').textContent = showUpdate ? updateLine(update) : '';
   for (const id of ['update-now', 'update-later', 'update-never']) el(id).hidden = agreed;
   el('update-now').textContent = update?.problem ? 'Try again' : 'Update';
-  el('updates-on').hidden = askUpdates || showUpdate;
+  el('ask-updates').checked = askUpdates;
 
   el('plan-notice').hidden = !state.signedIn || state.planNoticeSeen || showUpdate;
   document.querySelector(`[name="provider"][value="${state.provider}"]`).checked = true;
@@ -111,8 +163,12 @@ function show(state) {
 
   keep('silence', state.silenceMs);
   keep('opacity', state.opacity);
+  keep('snap', state.snapPx);
   showSliders();
   keep('format', state.format);
+  showShortcuts();
+  showStorage(state);
+  el('shares').checked = state.showInShares;
   el('consented').checked = state.consented;
 
   const missing = nextStep(state);
@@ -125,6 +181,7 @@ function show(state) {
 function showSliders() {
   el('silence-value').textContent = `${(el('silence').value / 1000).toFixed(1)} s`;
   el('opacity-value').textContent = `${Math.round(el('opacity').value * 100)}%`;
+  el('snap-value').textContent = el('snap').value === '0' ? 'Off' : `${el('snap').value} px`;
 }
 
 function open(next) {
@@ -144,9 +201,11 @@ async function signIn() {
   show(state);
 }
 for (const id of ['sign-in', 'sign-in-again', 'add-chatgpt']) el(id).addEventListener('click', signIn);
-el('chatgpt-back').addEventListener('click', () => {
-  signInAttempt++;
-  cheetah.run('cancel-sign-in');
+el('back').addEventListener('click', () => {
+  if (page === 'chatgpt') {
+    signInAttempt++;
+    cheetah.run('cancel-sign-in');
+  }
   open(null);
 });
 
@@ -156,7 +215,6 @@ function openClaude() {
   open('claude');
 }
 for (const id of ['to-claude', 'add-claude']) el(id).addEventListener('click', openClaude);
-el('claude-back').addEventListener('click', () => open(null));
 el('claude-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!el('claude-key').value.trim()) return;
@@ -181,7 +239,10 @@ el('sign-out').addEventListener('click', () => run('sign-out'));
 el('update-now').addEventListener('click', () => run('update'));
 el('update-later').addEventListener('click', () => { updateLater = true; show(last); });
 el('update-never').addEventListener('click', () => run('change', 'askUpdates', false));
-el('updates-on').addEventListener('click', () => { updateLater = false; run('change', 'askUpdates', true); });
+el('ask-updates').addEventListener('change', (event) => {
+  updateLater = false;
+  run('change', 'askUpdates', event.target.checked);
+});
 el('plan-notice-ok').addEventListener('click', () => run('change', 'planNoticeSeen', true));
 el('fast').addEventListener('change', change('fast', (input) => input.checked));
 el('consented').addEventListener('change', change('consented', (input) => input.checked));
@@ -190,12 +251,49 @@ el('silence').addEventListener('input', showSliders);
 el('silence').addEventListener('change', change('silenceMs', (input) => Number(input.value)));
 el('opacity').addEventListener('input', showSliders);
 el('opacity').addEventListener('change', change('opacity', (input) => Number(input.value)));
+el('snap').addEventListener('input', showSliders);
+el('snap').addEventListener('change', change('snapPx', (input) => Number(input.value)));
+el('shares').addEventListener('change', change('showInShares', (input) => input.checked));
+el('to-settings').addEventListener('click', () => open('settings'));
+
+let layout = null; // what each key prints on this keyboard
+function record(button) {
+  recording = button;
+  showShortcuts();
+  if (button) navigator.keyboard.getLayoutMap().then((map) => { layout = map; });
+}
+
+const HELD = [16, 17, 18, 91, 92]; // Shift, Ctrl, Alt and the Windows keys
+async function newKeys(button, event) {
+  const keys = shortcutFrom(event);
+  if (!keys) {
+    if (!HELD.includes(event.keyCode)) button.textContent = "Can't use that key";
+    return;
+  }
+  record(null);
+  // Codes from 186 are the keys named after a US keyboard. In Turkish capitals, because i is one of them only on a Turkish keyboard.
+  const printed = event.keyCode >= 186 && layout?.get(event.code)?.toLocaleUpperCase('tr');
+  if (printed) await cheetah.run('change', 'printedKeys', { ...last.printedKeys, [keys.split('+').at(-1)]: printed });
+  run('change', button.dataset.shortcut, keys);
+}
+
+for (const button of document.querySelectorAll('[data-shortcut]')) {
+  button.addEventListener('click', () => record(button));
+  button.addEventListener('blur', () => record(null));
+  button.addEventListener('keydown', (event) => {
+    if (recording !== button) return;
+    event.preventDefault();
+    if (event.key === 'Escape') record(null);
+    else if (!event.repeat) newKeys(button, event); // the Enter that started this may still be down
+  });
+}
 for (const input of document.querySelectorAll('[name="provider"]')) input.addEventListener('change', change('provider', () => input.value));
 el('choose-folder').addEventListener('click', () => run('choose-folder'));
 for (const id of ['study-button', 'speech-button']) el(id).addEventListener('click', (event) => run(event.target.dataset.action));
 el('language').addEventListener('change', change('language', (input) => input.value));
 el('start').addEventListener('click', () => run('start'));
 
+cheetah.on('settings', () => open('settings')); // from the overlay
 cheetah.on('refresh', () => run('state')); // a project folder started or finished loading
 // Reopened during a call. Not on focus: that would wipe a sign-in problem as the user returns from the browser.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) run('state'); });

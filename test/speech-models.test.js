@@ -206,3 +206,42 @@ test('a virus scanner looking at the new files does not spoil the download', asy
   assert.equal(scanning, true);
   assert.equal(models.state('de').ready, true);
 });
+
+test('downloads are listed once each, and can be deleted and fetched again', async (t) => {
+  const { dir, models } = setup(t);
+  const codes = ['en', 'de', 'fr', 'tr'];
+  assert.deepEqual(models.downloaded(codes), []);
+  await models.download('de');
+  await models.download('tr');
+  assert.deepEqual(models.downloaded(codes), [{ codes: ['de', 'fr'], megabytes: 3 }, { codes: ['tr'], megabytes: 3 }]);
+  await models.remove('fr');
+  assert.deepEqual(models.downloaded(codes), [{ codes: ['tr'], megabytes: 3 }]);
+  assert.equal(models.state('de').ready, false);
+  assert.deepEqual(fs.readdirSync(dir), ['turkish']);
+  await models.download('de');
+  assert.equal(models.state('de').ready, true);
+});
+
+test('a damaged download can be deleted too', async (t) => {
+  const { dir, models } = setup(t);
+  await models.download('de');
+  fs.rmSync(path.join(models.folder('de'), 'encoder.onnx'));
+  assert.equal(models.downloaded(['de']).length, 1);
+  await models.remove('de');
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test('the bundled language and a download that is still running are never deleted', async (t) => {
+  const { models, server } = setup(t);
+  await models.remove('en');
+  assert.ok(models.downloaded(['en']).length === 0);
+  const { answer } = server;
+  const { response, finish } = slowly(ENCODER);
+  server.answer = (url) => (url.endsWith('encoder.onnx') ? response : answer(url));
+  const done = models.download('de');
+  await until(() => models.state('de').percent > 0);
+  await models.remove('de');
+  finish();
+  await done;
+  assert.equal(models.state('de').ready, true);
+});

@@ -96,6 +96,69 @@ test('unchanged files are not read again, changed ones are', async (t) => {
   assert.equal(sent.length, 3);
 });
 
+function notesFile(t, content) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cheetah-notes-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'notes.json');
+  if (content) fs.writeFileSync(file, JSON.stringify(content));
+  return file;
+}
+
+test('all saved notes can be deleted at once', (t) => {
+  const file = notesFile(t);
+  const notes = openNotes(file);
+  notes.clear(); // nothing there yet
+  notes.set('a', 'about a', { project: 'C:/shop', path: 'a.pdf' });
+  notes.clear();
+  assert.deepEqual(notes.files(), []);
+  assert.deepEqual(fs.readdirSync(path.dirname(file)), []);
+  assert.equal(openNotes(file).get('a'), undefined);
+});
+
+test('the size of the notes is what they take up on this PC', (t) => {
+  const file = notesFile(t);
+  const notes = openNotes(file);
+  assert.equal(notes.size(), 0);
+  notes.set('a', 'x'.repeat(5000), { project: 'C:/shop', path: 'a.pdf' });
+  assert.equal(notes.size(), fs.statSync(file).size);
+  notes.clear();
+  assert.equal(notes.size(), 0);
+});
+
+test('the notes on one file can be deleted, all parts of it, and the others stay', (t) => {
+  const file = notesFile(t);
+  const notes = openNotes(file);
+  const big = { project: 'C:/shop', path: 'big.csv' };
+  notes.set('1', 'lines 1-10', big);
+  notes.set('2', 'lines 11-20', big);
+  notes.set('3', 'a plan', { project: 'C:/shop', path: 'a.pdf' });
+  notes.set('4', 'another plan', { project: 'C:/blog', path: 'big.csv' });
+  assert.deepEqual(notes.files(), [{ project: 'C:/blog', path: 'big.csv' }, { project: 'C:/shop', path: 'a.pdf' }, big]);
+  notes.remove(big);
+  const reopened = openNotes(file);
+  assert.deepEqual(reopened.files(), [{ project: 'C:/blog', path: 'big.csv' }, { project: 'C:/shop', path: 'a.pdf' }]);
+  assert.equal(reopened.get('1'), undefined);
+  assert.equal(reopened.get('4'), 'another plan');
+});
+
+test('notes from older versions still count, and learn their file when it is opened again', (t) => {
+  const file = notesFile(t, { a: 'about a', b: 'about b', broken: 7 });
+  const notes = openNotes(file);
+  const unknown = { project: null, path: null };
+  assert.deepEqual(notes.files(), [unknown]);
+  assert.equal(notes.get('a', { project: 'C:/shop', path: 'a.pdf' }), 'about a');
+  assert.deepEqual(openNotes(file).files(), [unknown, { project: 'C:/shop', path: 'a.pdf' }]);
+  notes.remove(unknown);
+  assert.equal(notes.get('b'), undefined);
+  assert.equal(notes.get('a'), 'about a');
+});
+
+test('reading a folder saves which file each note is on', async (t) => {
+  const { root, run } = setup(t, { 'docs/report.pdf': Buffer.from('%PDF') });
+  await run();
+  assert.deepEqual(openNotes(path.join(root, '.notes.json')).files(), [{ project: root, path: 'docs/report.pdf' }]);
+});
+
 test('a damaged notes file is ignored', async (t) => {
   const { root, run, sent } = setup(t, { 'a.pdf': 'one' });
   fs.writeFileSync(path.join(root, '.notes.json'), '{"half');

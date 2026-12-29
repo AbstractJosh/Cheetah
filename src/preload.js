@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const SETUP_ACTIONS = ['state', 'change', 'sign-in', 'cancel-sign-in', 'sign-out', 'claude-key', 'choose-folder', 'study', 'skip-study', 'start', 'update', 'download-speech', 'cancel-speech'];
+const SETUP_ACTIONS = ['state', 'change', 'sign-in', 'cancel-sign-in', 'sign-out', 'claude-key', 'choose-folder', 'study', 'skip-study', 'start', 'update', 'download-speech', 'cancel-speech', 'delete-speech', 'delete-notes'];
 
 contextBridge.exposeInMainWorld('cheetah', {
   // Setup screen: each action resolves with the new state.
@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('cheetah', {
   // Overlay
   sendAudio: (buffer) => ipcRenderer.send('audio', buffer),
   answerNow: () => ipcRenderer.send('answer-now'),
+  popOut: () => ipcRenderer.send('pop-out'),
   openSetup: () => ipcRenderer.send('open-setup'),
   close: () => ipcRenderer.send('close'),
 });

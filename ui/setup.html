@@ -8,18 +8,24 @@
 </head>
 <body class="setup" data-view="loading">
   <div class="scene" aria-hidden="true"><div class="sun"></div><img class="cat" src="cat.svg" alt=""></div>
-  <header class="brand"><img src="mark.svg" alt="" width="46" height="28">Cheetah
+  <header class="brand">
+    <button id="back" class="icon" type="button" aria-label="Back" title="Back">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+    </button>
+    <img src="mark.svg" alt="" width="46" height="28"><span>Cheetah</span>
     <div id="update" class="notice" role="status" hidden>
       <p id="update-text"></p>
       <button id="update-now" class="link" type="button">Update</button>
       <button id="update-later" class="link" type="button">Not now</button>
       <button id="update-never" class="link" type="button">Don't ask again</button>
     </div>
-    <button id="updates-on" class="link" type="button" hidden>Turn updates on</button>
     <div id="plan-notice" class="notice" hidden>
       <p>You're using your ChatGPT plan</p>
       <button id="plan-notice-ok" class="link" type="button">Got it</button>
     </div>
+    <button id="to-settings" class="icon" type="button" aria-label="Settings" title="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"/></svg>
+    </button>
   </header>
 
   <main id="welcome" class="landing">
@@ -37,7 +43,6 @@
     <p class="lead">OpenAI's page has opened there. Sign in, allow Cheetah to use your plan, then come back here. Cheetah never sees your password.</p>
     <div class="actions">
       <button id="sign-in-again" class="large" type="button">Open the page again</button>
-      <button id="chatgpt-back" class="link" type="button">Back</button>
     </div>
   </main>
 
@@ -46,7 +51,6 @@
       <h1>Use the API credits in your Claude plan</h1>
       <p class="lead">Max, Ultra and Team plans include monthly API credits. Claim them once, and Cheetah can spend them.</p>
       <p class="note">Anthropic does not let other apps sign in with a Claude account, so this takes a key. On Free and Pro the key still works, but Anthropic bills what you use.</p>
-      <button id="claude-back" class="link" type="button">Back</button>
     </div>
     <ol class="steps">
       <li>
@@ -89,7 +93,6 @@
             <button id="add-claude" class="link" type="button">Set up</button>
           </div>
         </div>
-        <label id="fast-row" class="check"><input id="fast" type="checkbox"><span>Faster answers<br><span class="note">Uses about 2.5x more of your plan</span></span></label>
       </section>
 
       <section aria-labelledby="project-title">
@@ -111,8 +114,8 @@
     </div>
 
     <div>
-      <section aria-labelledby="call-title">
-        <h2 id="call-title">During the call</h2>
+      <section aria-labelledby="interview-title">
+        <h2 id="interview-title">The interview</h2>
         <div class="row">
           <label for="language">Language of the interview</label>
           <select id="language"></select>
@@ -121,15 +124,6 @@
           <p id="speech-text" class="note" role="status"></p>
           <div class="links"><button id="speech-button" class="link" type="button"></button></div>
         </div>
-        <div class="slider">
-          <label for="silence">Wait after someone stops talking</label><output id="silence-value" for="silence"></output>
-          <input id="silence" type="range" min="300" max="1500" step="100">
-        </div>
-        <div class="slider">
-          <label for="opacity">Overlay opacity</label><output id="opacity-value" for="opacity"></output>
-          <input id="opacity" type="range" min="0.4" max="1" step="0.05">
-        </div>
-        <p class="note">Missed a question? Press <kbd>Ctrl</kbd> <kbd>Space</kbd><br>Check your share preview. Some apps may show Cheetah.</p>
       </section>
 
       <section>
@@ -139,11 +133,66 @@
     </div>
   </main>
 
+  <main id="settings" class="settings">
+    <div>
+      <section aria-labelledby="call-title">
+        <h2 id="call-title">During the call</h2>
+        <div class="slider">
+          <label for="silence">Wait after someone stops talking</label><output id="silence-value" for="silence"></output>
+          <input id="silence" type="range" min="300" max="1500" step="100">
+        </div>
+        <div class="slider">
+          <label for="opacity">Overlay opacity</label><output id="opacity-value" for="opacity"></output>
+          <input id="opacity" type="range" min="0.4" max="1" step="0.05">
+        </div>
+        <div class="slider">
+          <label for="snap">Pop-out snap sensitivity</label><output id="snap-value" for="snap"></output>
+          <input id="snap" type="range" min="0" max="60" step="5">
+        </div>
+        <label id="fast-row" class="check"><input id="fast" type="checkbox"><span>Faster answers<br><span class="note">Uses about 2.5x more of your plan</span></span></label>
+        <label class="check"><input id="shares" type="checkbox"><span>Show Cheetah in screen shares</span></label>
+      </section>
+    </div>
+
+    <div>
+      <section aria-labelledby="shortcuts-title">
+        <h2 id="shortcuts-title">Shortcuts</h2>
+        <div class="row">
+          <span id="answer-label">Answer now</span>
+          <button id="answer-keys" aria-labelledby="answer-label answer-keys" data-shortcut="answerKeys" type="button"></button>
+        </div>
+        <div class="row">
+          <span id="pop-out-label">Pop out the answer</span>
+          <button id="pop-out-keys" aria-labelledby="pop-out-label pop-out-keys" data-shortcut="popOutKeys" type="button"></button>
+        </div>
+      </section>
+
+      <section aria-labelledby="pc-title">
+        <h2 id="pc-title">On this PC</h2>
+        <div id="downloads"></div>
+        <div id="notes" class="row">
+          <details>
+            <summary id="notes-title"></summary>
+            <ul id="note-files" class="omitted"></ul>
+          </details>
+        </div>
+        <p id="nothing-stored" class="note">No downloaded languages or project notes</p>
+        <label class="check"><input id="ask-updates" type="checkbox"><span>Look for updates when Cheetah starts</span></label>
+      </section>
+    </div>
+  </main>
+
   <footer>
     <label class="check consent"><input id="consented" type="checkbox"><span>AI help is allowed, and people agree to their speech being processed</span></label>
     <p id="next" role="status"></p>
     <button id="start" class="primary" type="button">Start listening</button>
   </footer>
+  <template id="delete">
+    <button class="icon" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></svg>
+    </button>
+  </template>
+  <script src="shortcut.js"></script>
   <script src="setup.js"></script>
 </body>
 </html>

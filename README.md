@@ -17,9 +17,10 @@ right away, and **25 other languages** after a download of about 680 MB. See [La
 
 - **Ask first.** Only use Cheetah where AI help is allowed, and where people agree to their speech being processed.
   It asks you to confirm this before it starts.
-- **Check your screen share.** Cheetah asks Windows to keep the overlay and settings window out of screen shares
-  while you still see both. Some apps may show them, and Windows 10 versions before 2004 may show a black box.
-  For a presentation, share just the slide show window and check the preview.
+- **Check your screen share.** Cheetah asks Windows to keep its windows out of screen shares
+  while you still see them. Some apps may show them, and Windows 10 versions before 2004 may show a black box.
+  For a presentation, share just the slide show window and check the preview. If people should see Cheetah, tick
+  **Show Cheetah in screen shares** in the settings.
 - **It can be wrong.** Answers come from an AI reading your files. Check the file references when it matters.
 
 ## Install
@@ -32,7 +33,7 @@ right away, and **25 other languages** after a download of about 680 MB. See [La
 
 ## Languages
 
-Choose the **Language of the interview** in the settings before the call. Cheetah listens for that language and answers in it, unless
+Choose the **Language of the interview** on the start screen before the call. Cheetah listens for that language and answers in it, unless
 your **Answer format** asks for another. Its own buttons and messages stay in English.
 
 - English is included. For any other language, press **Download** once.
@@ -42,12 +43,12 @@ your **Answer format** asks for another. Its own buttons and messages stay in En
   rely on it. Of the others, Greek, Latvian, Lithuanian, Maltese and Slovenian are the weakest.
 - Very short questions are missed more often than in English. Press **Ctrl+Space** for those.
 - During a call these languages use about 0.9 GB of memory, English about 0.3 GB.
-- The downloads are kept in `%APPDATA%\Cheetah\models`. Uninstalling Cheetah leaves them there, so delete that folder yourself.
+- Delete a download under **On this PC** in the settings. Uninstalling Cheetah leaves the downloads in `%APPDATA%\Cheetah\models`.
 
 ## Updates
 
 When Cheetah starts, it looks on GitHub for a newer version and asks before installing it. **Not now** asks again next time.
-**Don't ask again** stops looking until you press **Turn updates on** at the top of the settings. An update never closes Cheetah
+**Don't ask again** stops looking until you tick **Look for updates when Cheetah starts** in the settings. An update never closes Cheetah
 during a call. Versions 1.1.0 and older cannot do this, so install the next one by hand.
 
 ## During the call
@@ -55,10 +56,16 @@ during a call. Versions 1.1.0 and older cannot do this, so install the next one 
 - Cheetah hears what comes out of your computer: the other people, not your own microphone.
 - Questions and requests get an answer. Small talk, comments and people talking to each other are ignored.
 - If it misses a question, press **Ctrl+Space**.
+- To keep an answer while new ones come in, press **Ctrl+Shift+Space** or click **Pop out**. It opens in its own window at the edge of the
+  overlay and moves along with it until you drag it away. It never changes to another answer. Close it with its **X**.
+- Both shortcuts can be changed in the settings, also during a call. Any key works, alone or with Ctrl, Alt, Shift or the Windows key. **Esc**
+  cancels. During a call the keys you choose stop working in other apps, so a single letter is rarely a good choice.
+- A dragged pop-out snaps to the overlay and to other pop-outs. Touching the overlay again docks it again. Set how close it must be, or turn
+  snapping off, with **Pop-out snap sensitivity** in the settings.
 - The three spots at the top left fill with the loudness of the call. If they stay dark while people talk,
   the call is playing through a different device than your default Windows output.
 - Answers are short bullets. If you want something else, such as a numbered list or a script to read out loud, say so under
-  **Answer format** in the settings.
+  **Answer format** on the start screen.
 - If it answers too early or too late, change **Wait after someone stops talking** in the settings.
 
 ## Big files, documents and pictures
@@ -67,7 +74,8 @@ Small text files go to the AI in full with every question, up to 250,000 charact
 what does not fit there, once, and writes a cheat sheet for itself: big text files, PDFs, Word, PowerPoint, Excel and pictures.
 
 - You can start a call while it reads, or press **Skip**. The notes are used as soon as they are ready.
-- Notes stay on your PC (`%APPDATA%\Cheetah\notes.json`), so a file is only read again when it changes.
+- Notes stay on your PC (`%APPDATA%\Cheetah\notes.json`), so a file is only read again when it changes. Delete them under **On this PC**
+  in the settings, all at once or file by file. The open folder keeps using its notes until you close Cheetah, and makes new ones next time.
 - It reads at most 40 pieces per folder. A piece is one document, one picture, or about 200,000 characters of text. Text files over
   2 MB are sampled in four places instead of read whole.
 - Video, audio and zip files are only known to it by name. With a Claude key, so are Word, PowerPoint and Excel files.
