@@ -7,6 +7,8 @@ let signInAttempt = 0;
 let last = null; // the latest state
 let updateLater = false; // "Not now" lasts until Cheetah starts again
 
+document.querySelector('#welcome h1').textContent = `Welcome ${NAMES[Math.floor(Math.random() * NAMES.length)]}`;
+
 const languageName = ({ languages, language }) => languages.find(({ code }) => code === language)?.name ?? 'English';
 
 function nextStep(state) {
